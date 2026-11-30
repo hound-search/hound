@@ -91,6 +91,19 @@
                 "ref" : "main"
             }
         },
+        "LocalGitWorkingTree" : {
+            "url" : "file:///absolute/path/to/git/checkout",
+            "vcs" : "local-git",
+            "ms-between-poll" : 15000,
+            "enable-push-updates" : true,
+            "url-pattern" : {
+                "base-url" : "{url}/{path}"
+            },
+            "vcs-config" : {
+                "include-untracked" : true,
+                "ignored-files" : []
+            }
+        },
         "LocalRepo" : {
             "url" : "file:///absolute/path/to/directory",
             "vcs" : "local",

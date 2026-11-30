@@ -17,6 +17,7 @@ import (
 	"github.com/blang/semver/v4"
 	"github.com/hound-search/hound/api"
 	"github.com/hound-search/hound/config"
+	"github.com/hound-search/hound/mcpserver"
 	"github.com/hound-search/hound/searcher"
 	"github.com/hound-search/hound/ui"
 	"github.com/hound-search/hound/web"
@@ -112,6 +113,7 @@ func runHttp( //nolint
 
 	m.Handle("/", h)
 	api.Setup(m, idx, cfg.ResultLimit)
+	mcpserver.Setup(m, cfg, idx)
 	return http.ListenAndServe(addr, m)
 }
 
@@ -119,8 +121,8 @@ func runHttp( //nolint
 func getVersion() semver.Version {
 	return semver.Version{
 		Major: 0,
-		Minor: 7,
-		Patch: 1,
+		Minor: 8,
+		Patch: 0,
 	}
 }
 
@@ -182,6 +184,7 @@ func main() {
 	}
 
 	info_log.Printf("running server at http://%s\n", host)
+	info_log.Printf("MCP endpoint at http://%s%s\n", host, mcpserver.Path)
 
 	// Fully enable the web server now that we have indexes
 	panic(ws.ServeWithIndex(idx))

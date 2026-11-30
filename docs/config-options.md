@@ -1,6 +1,7 @@
 - [ConfigOptions](#configoptions)
   * [Git options](#git-options)
   * [SVN options](#svn-options)
+  * [Local git options](#local-git-options)
   * [URL options](#url-options)
   * [Misc options](#misc-options)
 
@@ -39,6 +40,19 @@ SvnOptions  | Descriptions| Default Values
 username  | user name for the svn repo | n/a
 password | password to authenticate use for svn repo | n/a
 
+
+## Local Git Options
+
+The `local-git` vcs indexes a git working tree that already exists on disk (for example a checkout you edit locally).
+Point `url` at it with a `file://` prefix. Nothing is cloned: hound symlinks the tree into `dbpath` and indexes exactly
+the files git knows about (tracked files plus untracked files that are not ignored), so `node_modules`, build output and
+other `.gitignore`d content never enter the index and uncommitted edits are searchable. Changes are detected from
+`git status` output (cheap even on large trees), so a short `ms-between-poll` is fine.
+
+LocalGitOptions  | Description | Default Values
+:------ | :-----| :-----
+include-untracked | also index untracked files that are not ignored by git | `true`
+ignored-files | base names of files or directories to leave out of the index | `[]`
 
 ## URL Options 
 Options for url used for repo link under repos
