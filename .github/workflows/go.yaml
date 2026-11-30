@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        go: ["1.24", "1.25", "1.26"]
+        go: ["1.25", "1.26"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -79,7 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        go: ["1.24", "1.25", "1.26"]
+        go: ["1.25", "1.26"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -105,7 +105,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        go: ["1.24", "1.25", "1.26"]
+        go: ["1.25", "1.26"]
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     defaults:

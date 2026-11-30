@@ -32,10 +32,29 @@ type Driver interface {
 
 }
 
+// FileLister is an optional interface a Driver can implement to control
+// exactly which files get indexed. When implemented, the indexer indexes the
+// returned repo-relative paths instead of walking the whole directory tree.
+type FileLister interface {
+	ListFiles(dir string) ([]string, error)
+}
+
 // An API to interact with a vcs working directory. This is
 // what clients will interact with.
 type WorkDir struct {
 	Driver
+}
+
+// ListFiles returns the files to index if the underlying driver supports it.
+// The second return value is false when the driver does not implement
+// FileLister, in which case the indexer should walk the directory.
+func (w *WorkDir) ListFiles(dir string) ([]string, bool, error) {
+	fl, ok := w.Driver.(FileLister)
+	if !ok {
+		return nil, false, nil
+	}
+	files, err := fl.ListFiles(dir)
+	return files, true, err
 }
 
 // Register a new vcs driver under 1 or more names.
