@@ -603,6 +603,44 @@ var SearchBar = React.createClass({
                     </div>
                 </div>
                 {statsView}
+                <McpNote />
+            </div>
+        );
+    },
+});
+
+/**
+ * A short note telling agent users how to install Hound as an MCP server.
+ */
+var McpNote = React.createClass({
+    render: function () {
+        var url = window.location.origin + "/mcp";
+        var cmd = "claude mcp add --transport http hound " + url;
+        var json =
+            '{ "mcpServers": { "hound": { "type": "http", "url": "' +
+            url +
+            '" } } }';
+        return (
+            <div id="mcp-note">
+                <div className="mcp-title">Install MCP</div>
+                <p>
+                    This Hound serves a Model Context Protocol endpoint so AI
+                    agents can search these repositories. Tools: search,
+                    list_repos, list_files, read_file, reindex.
+                </p>
+                <ol>
+                    <li>
+                        Claude Code: run <pre>{cmd}</pre>
+                    </li>
+                    <li>
+                        Other MCP clients: add to your MCP config{" "}
+                        <pre>{json}</pre>
+                    </li>
+                    <li>
+                        Endpoint URL: <code>{url}</code> (streamable HTTP, no
+                        auth; keep it on localhost or behind a proxy).
+                    </li>
+                </ol>
             </div>
         );
     },

@@ -18,7 +18,7 @@ node_modules/build:
 	npm install
 	date -u >> $@
 
-.build/bin/houndd: ui/.build/ui $(SRCS)
+.build/bin/houndd: ui/.build/ui $(UI) $(SRCS)
 	go build -o $@ github.com/hound-search/hound/cmds/houndd
 
 .build/bin/hound: $(SRCS)

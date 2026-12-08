@@ -13,7 +13,7 @@ Hound is an extremely fast source code search engine. The core is based on this 
 
 ### Building hound
 
-0. Install [go](https://go.dev/) (minimum version required: 1.24) and [npm](https://github.com/npm/cli/#installation)
+0. Install [go](https://go.dev/) (minimum version required: 1.25) and [npm](https://github.com/npm/cli/#installation)
 
 1. Clone the repository and run make.
 
@@ -105,6 +105,45 @@ docker stop hound
 There are no special flags to run Hound in production. You can use the `--addr=:6880` flag to control the port to which the server binds.
 Currently, Hound does not support TLS as most users simply run Hound behind either Apache or nginx. However, we are open to contributions to add TLS support.
 
+## Searching local checkouts
+
+To index git repositories that already live on your machine, use the `local-git` vcs. Hound indexes the working tree
+(tracked plus untracked-but-not-ignored files) without cloning anything, follows your uncommitted edits, and never
+indexes `.gitignore`d content such as `node_modules`:
+
+```json
+{
+    "dbpath": "data",
+    "repos": {
+        "my-app": {
+            "url": "file:///home/me/src/my-app",
+            "vcs": "local-git",
+            "ms-between-poll": 15000,
+            "enable-push-updates": true,
+            "url-pattern": { "base-url": "{url}/{path}" }
+        }
+    }
+}
+```
+
+## Using Hound from an AI agent (MCP)
+
+`houndd` serves a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp` (streamable HTTP, no
+authentication, so keep it bound to localhost or behind your proxy). It exposes five tools: `search` (regex search with
+context, filtered by repos/paths), `list_repos`, `list_files`, `read_file` and `reindex`.
+
+Register it with your agent, for example in Claude Code:
+
+```
+claude mcp add --transport http hound http://localhost:6080/mcp
+```
+
+or in any client that takes a JSON MCP config:
+
+```json
+{ "mcpServers": { "hound": { "type": "http", "url": "http://localhost:6080/mcp" } } }
+```
+
 ## Why Another Code Search Tool?
 
 We've used many similar tools in the past, and most of them are either too slow, too hard to configure, or require too much software to be installed.
@@ -112,7 +151,7 @@ Which brings us to...
 
 ## Requirements
 
--   Go 1.16+
+-   Go 1.25+
 
 Yup, that's it. You can proxy requests to the Go service through Apache/nginx/etc., but that's not required.
 
