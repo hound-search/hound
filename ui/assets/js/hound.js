@@ -1,4 +1,4 @@
-import { EscapeRegExp, UrlParts, UrlToRepo } from "./common";
+import { EscapeRegExp, ToJSRegExp, UrlParts, UrlToRepo } from "./common";
 import { Signal } from "./signal";
 import reqwest from 'reqwest';
 import { merge } from 'merge-anything';
@@ -384,7 +384,7 @@ var SearchBar = React.createClass({
         if (this.refs.lsearch.getDOMNode().checked) {
             regexp = EscapeRegExp(regexp);
         }
-        return new RegExp(
+        return ToJSRegExp(
             regexp,
             this.refs.icase.getDOMNode().checked ? "ig" : "g"
         );

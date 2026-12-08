@@ -1,4 +1,4 @@
-import { EscapeRegExp, ExpandVars, UrlToRepo, UrlParts } from "./common";
+import { EscapeRegExp, ExpandVars, ToJSRegExp, UrlToRepo, UrlParts } from "./common";
 
 describe("EscapeRegExp", () => {
     const testRegs = [
@@ -25,6 +25,36 @@ describe("EscapeRegExp", () => {
             });
         },
     );
+});
+
+describe("ToJSRegExp", () => {
+    test("compiles plain patterns with the given flags", () => {
+        const re = ToJSRegExp("Pay.ents", "g");
+        expect(re.source).toBe("Pay.ents");
+        expect(re.flags).toBe("g");
+        expect(re.test("Payments")).toBe(true);
+    });
+
+    test("converts a leading Go (?i) flag group into a RegExp flag", () => {
+        const re = ToJSRegExp("(?i)Payments", "g");
+        expect(re.source).toBe("Payments");
+        expect(re.flags).toBe("gi");
+        expect(re.test("PAYMENTS")).toBe(true);
+    });
+
+    test("converts multiple leading Go flag groups", () => {
+        const re = ToJSRegExp("(?i)(?ms)a.b", "ig");
+        expect(re.source).toBe("a.b");
+        expect(re.flags).toBe("gims");
+        expect(re.test("A\nB")).toBe(true);
+    });
+
+    test("returns a RegExp that never matches for unsupported syntax", () => {
+        const re = ToJSRegExp("foo(?U)bar", "g");
+        expect(re.flags).toBe("g");
+        expect(re.exec("foobar")).toBeNull();
+        expect(re.exec("")).toBeNull();
+    });
 });
 
 describe("ExpandVars", () => {
