@@ -16,7 +16,7 @@
   "license": "ISC",
   "overrides": {
     "glob": "14.0.6",
-    "minimatch": "11.0.8"
+    "minimatch": "11.0.10"
   },
   "bugs": {
     "url": "https://github.com/hound-search/hound/issues"
