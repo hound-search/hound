@@ -1,17 +1,15 @@
-FROM alpine:3.16
+FROM golang:1.26-alpine3.23 AS build
 
-ENV GOPATH /go
+RUN apk add --no-cache build-base git npm rsync
 
+WORKDIR /src
 COPY . /src
+RUN make
 
-RUN apk update \
-	&& apk add go git subversion libc-dev mercurial breezy openssh tini build-base npm rsync \
-	&& cd /src \
-	&& make \
-	&& cp .build/bin/houndd /bin \
-	&& rm -r .build \
-	&& apk del go build-base rsync npm \
-	&& rm -f /var/cache/apk/*
+FROM alpine:3.23
+
+RUN apk add --no-cache git subversion mercurial breezy openssh tini
+COPY --from=build /src/.build/bin/houndd /bin/houndd
 
 VOLUME ["/data"]
 

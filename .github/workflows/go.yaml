@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        go: ["1.24", "1.25", "1.26"]
+        go: ["1.26", "1.27"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -79,7 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        go: ["1.24", "1.25", "1.26"]
+        go: ["1.26", "1.27"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -99,13 +99,13 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v8
         with:
-          version: v2.11.4
+          version: v2.15.0
 
   test:
     strategy:
       fail-fast: false
       matrix:
-        go: ["1.24", "1.25", "1.26"]
+        go: ["1.26", "1.27"]
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     defaults:
