@@ -1,6 +1,5 @@
 # Hound
 
-[![Build Status](https://travis-ci.org/hound-search/hound.svg?branch=master)](https://travis-ci.org/hound-search/hound)
 [![.github/workflows/go.yaml](https://github.com/hound-search/hound/workflows/.github/workflows/go.yaml/badge.svg)](https://github.com/hound-search/hound/actions)
 
 Hound is an extremely fast source code search engine. The core is based on this article (and code) from Russ Cox:
@@ -13,7 +12,7 @@ Hound is an extremely fast source code search engine. The core is based on this 
 
 ### Building hound
 
-0. Install [go](https://go.dev/) (minimum version required: 1.24) and [npm](https://github.com/npm/cli/#installation)
+0. Install [Go](https://go.dev/) 1.26 or 1.27 and [npm](https://github.com/npm/cli/#installation)
 
 1. Clone the repository and run make.
 
