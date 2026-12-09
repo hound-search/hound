@@ -2,9 +2,6 @@ export function EscapeRegExp(regexp) {
     return regexp.replace(/[-[\]{}()*+!<=:?.\/\\^$|#\s,]/g, '\\$&');
 }
 
-// A RegExp that never matches anything.
-const NeverMatch = "(?!)";
-
 /**
  * Build a JavaScript RegExp for highlighting matches of a query that the server
  * evaluates with Go's regexp syntax.
@@ -16,17 +13,13 @@ const NeverMatch = "(?!)";
  * still be rendered (without highlighting).
  */
 export function ToJSRegExp(pattern, flags) {
-    var flagSet = new Set(flags.split(""));
-    var m;
-    while ((m = /^\(\?([ims]+)\)/.exec(pattern))) {
-        m[1].split("").forEach((f) => flagSet.add(f));
-        pattern = pattern.substring(m[0].length);
-    }
-    flags = Array.from(flagSet).join("");
+    const [prefix] = pattern.match(/^(?:\(\?[ims]+\))*/);
+    const inlineFlags = prefix.replace(/[^ims]/g, "");
+    const jsFlags = [...new Set(flags + inlineFlags)].join("");
     try {
-        return new RegExp(pattern, flags);
+        return new RegExp(pattern.slice(prefix.length), jsFlags);
     } catch (e) {
-        return new RegExp(NeverMatch, flags);
+        return new RegExp("(?!)", jsFlags);
     }
 }
 

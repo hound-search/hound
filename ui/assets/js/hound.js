@@ -705,22 +705,22 @@ var ContentFor = function (line, regexp) {
         return EscapeHtml(line.Content);
     }
     var content = line.Content,
-        buffer = [];
+        buffer = [],
+        renderedThrough = 0,
+        match;
 
-    while (true) {
-        regexp.lastIndex = 0;
-        var m = regexp.exec(content);
-        if (!m) {
-            buffer.push(EscapeHtml(content));
-            break;
+    regexp.lastIndex = 0;
+    while ((match = regexp.exec(content)) !== null) {
+        if (match[0].length === 0) {
+            regexp.lastIndex = match.index + 1;
+            continue;
         }
 
-        buffer.push(
-            EscapeHtml(content.substring(0, regexp.lastIndex - m[0].length))
-        );
-        buffer.push("<em>" + EscapeHtml(m[0]) + "</em>");
-        content = content.substring(regexp.lastIndex);
+        buffer.push(EscapeHtml(content.slice(renderedThrough, match.index)));
+        buffer.push("<em>" + EscapeHtml(match[0]) + "</em>");
+        renderedThrough = regexp.lastIndex;
     }
+    buffer.push(EscapeHtml(content.slice(renderedThrough)));
     return buffer.join("");
 };
 
