@@ -10,24 +10,25 @@ endif
 
 ALL: $(CMDS)
 
-ui: ui/.build/ui
+ui: ui/.build/.build
 
-# the mtime is updated on a directory when its files change so it's better
-# to rely on a single file to represent the presence of node_modules.
+# Use a stamp to track when npm install completed.
 node_modules/build:
 	npm install
 	date -u >> $@
 
-.build/bin/houndd: ui/.build/ui $(SRCS)
+.build/bin/houndd: ui/.build/.build $(SRCS)
 	go build -o $@ github.com/hound-search/hound/cmds/houndd
 
 .build/bin/hound: $(SRCS)
 	go build -o $@ github.com/hound-search/hound/cmds/hound
 
-ui/.build/ui: node_modules/build $(UI)
+# Updating existing assets may leave the output directory's mtime unchanged.
+ui/.build/.build: node_modules/build $(UI)
 	mkdir -p ui/.build/ui
 	cp -r ui/assets/* ui/.build/ui
 	npx webpack $(WEBPACK_ARGS)
+	touch $@
 
 dev: node_modules/build
 
