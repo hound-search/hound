@@ -1,4 +1,4 @@
-CMDS := .build/bin/houndd .build/bin/hound
+CMDS := bin/houndd bin/hound
 
 SRCS := $(shell find . -type f -name '*.go')
 UI := $(shell find ui/assets -type f)
@@ -17,10 +17,10 @@ node_modules/build:
 	npm install
 	date -u >> $@
 
-.build/bin/houndd: ui/.build/.build $(SRCS)
+bin/houndd: ui/.build/.build $(SRCS)
 	go build -o $@ github.com/hound-search/hound/cmds/houndd
 
-.build/bin/hound: $(SRCS)
+bin/hound: $(SRCS)
 	go build -o $@ github.com/hound-search/hound/cmds/hound
 
 # Updating existing assets may leave the output directory's mtime unchanged.
@@ -32,7 +32,7 @@ ui/.build/.build: node_modules/build $(UI)
 
 dev: node_modules/build
 
-test:
+test: ui/.build/.build
 	go test github.com/hound-search/hound/...
 	npm test
 
@@ -44,4 +44,4 @@ lint:
 	golangci-lint run ./...
 
 clean:
-	rm -rf .build ui/.build node_modules
+	rm -rf bin .build ui/.build node_modules

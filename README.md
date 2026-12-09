@@ -22,7 +22,7 @@ cd hound
 make
 ```
 
-The resulting binaries (`hound`, `houndd`) can be found in the .build/bin/ directory.
+The resulting binaries (`hound`, `houndd`) can be found in the `bin/` directory.
 
 2. Create a config.json file and use it to list your repositories. Check out our [example-config.json](config-example.json)
    to see how to set up various types of repositories. For example, we can configure Hound to search its own source code using
@@ -168,7 +168,7 @@ cd hound
 make
 ```
 
-The hound executables will be available in `.build/bin`.
+The hound executables will be available in `bin`.
 
 ### Testing
 
@@ -211,7 +211,7 @@ make dev
 Then run the hound server with the --dev option:
 
 ```
-.build/bin/houndd --dev
+bin/houndd --dev
 ```
 
 ## Get in Touch
