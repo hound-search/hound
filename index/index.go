@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -126,6 +127,45 @@ func (n *Index) Destroy() error {
 
 func (n *Index) GetDir() string {
 	return n.Ref.dir
+}
+
+// Files returns the names of all files in this index.
+func (n *Index) Files() []string {
+	n.lck.RLock()
+	defer n.lck.RUnlock()
+	num := n.idx.NumNames()
+	files := make([]string, 0, num)
+	for i := 0; i < num; i++ {
+		files = append(files, n.idx.Name(uint32(i)))
+	}
+	return files
+}
+
+// ReadFile returns the contents of an indexed file, as it was at index time.
+// The name is confined to the index: absolute paths and paths that escape
+// via ".." return os.ErrNotExist.
+func (n *Index) ReadFile(name string) ([]byte, error) {
+	rel := filepath.Clean(filepath.FromSlash(name))
+	if rel == "." || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return nil, os.ErrNotExist
+	}
+
+	n.lck.RLock()
+	defer n.lck.RUnlock()
+
+	r, err := os.Open(filepath.Join(n.Ref.dir, "raw", rel))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = r.Close() }()
+
+	g, err := gzip.NewReader(r)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = g.Close() }()
+
+	return io.ReadAll(g)
 }
 
 func toStrings(lines [][]byte) []string {

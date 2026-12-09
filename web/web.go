@@ -7,6 +7,7 @@ import (
 
 	"github.com/hound-search/hound/api"
 	"github.com/hound-search/hound/config"
+	"github.com/hound-search/hound/mcpserver"
 	"github.com/hound-search/hound/searcher"
 	"github.com/hound-search/hound/ui"
 )
@@ -78,6 +79,9 @@ func (s *Server) ServeWithIndex(idx map[string]*searcher.Searcher) error {
 	m := http.NewServeMux()
 	m.Handle("/", h)
 	api.Setup(m, idx, s.cfg.ResultLimit)
+	if s.cfg.EnableMCP {
+		mcpserver.Setup(m, idx)
+	}
 
 	s.serveWith(m)
 
