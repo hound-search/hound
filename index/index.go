@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -32,6 +31,9 @@ type Index struct {
 	Ref *IndexRef
 	idx *index.Index
 	lck sync.RWMutex
+
+	namesOnce sync.Once
+	nameSet   map[string]struct{}
 }
 
 type IndexOptions struct {
@@ -141,17 +143,32 @@ func (n *Index) Files() []string {
 	return files
 }
 
+// names returns the set of file names in the index, built on first use.
+func (n *Index) names() map[string]struct{} {
+	n.namesOnce.Do(func() {
+		num := n.idx.NumNames()
+		n.nameSet = make(map[string]struct{}, num)
+		for i := 0; i < num; i++ {
+			n.nameSet[n.idx.Name(uint32(i))] = struct{}{}
+		}
+	})
+	return n.nameSet
+}
+
 // ReadFile returns the contents of an indexed file, as it was at index time.
-// The name is confined to the index: absolute paths and paths that escape
-// via ".." return os.ErrNotExist.
+// The name must be one of the index's own file names, which rules out
+// anything outside the index (path traversal, files copied into raw/ but
+// then excluded from the index for being too large or not text); anything
+// else returns os.ErrNotExist.
 func (n *Index) ReadFile(name string) ([]byte, error) {
-	rel := filepath.Clean(filepath.FromSlash(name))
-	if rel == "." || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return nil, os.ErrNotExist
-	}
+	rel := filepath.FromSlash(name)
 
 	n.lck.RLock()
 	defer n.lck.RUnlock()
+
+	if _, ok := n.names()[rel]; !ok {
+		return nil, os.ErrNotExist
+	}
 
 	r, err := os.Open(filepath.Join(n.Ref.dir, "raw", rel))
 	if err != nil {

@@ -1,11 +1,12 @@
 // Package mcpserver exposes Hound's search index to AI agents through the
 // Model Context Protocol (streamable HTTP transport, mounted at /mcp).
 //
-// Every tool returns structured content with a declared output schema, plus
-// a compact text rendering for clients that only show text. Results never
-// include paths on the server's filesystem: repositories are identified by
-// their configured name and files by repo-relative paths, always with
-// forward slashes regardless of the server's OS.
+// Every tool returns structured content with a declared output schema; the
+// SDK fills the text content with the same value serialised as JSON, as the
+// spec asks. Results never include paths on the server's filesystem:
+// repositories are identified by their configured name and files by
+// repo-relative paths, always with forward slashes regardless of the
+// server's OS.
 package mcpserver
 
 import (
@@ -15,7 +16,6 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
-	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -38,16 +38,11 @@ const (
 	maxMaxFiles        = 500
 	defaultMaxMatches  = 200
 	maxMaxMatches      = 5000
-	maxTextBytes       = 120 * 1024
 	maxReadBytes       = 512 * 1024
 	defaultListFiles   = 500
 	maxListFiles       = 5000
 	sessionIdleTimeout = 30 * time.Minute
 	re2SyntaxURL       = "https://github.com/google/re2/wiki/Syntax"
-)
-
-var (
-	boolFalse = false
 )
 
 // Server adapts a set of hound searchers to MCP tools.
@@ -105,7 +100,7 @@ type FileMatches struct {
 
 type RepoMatches struct {
 	Repo             string        `json:"repo"`
-	Rev              string        `json:"rev" jsonschema:"revision the index was built from"`
+	Rev              string        `json:"rev" jsonschema:"revision the index was built from; every file in this entry is from this revision"`
 	FilesWithMatches int           `json:"files_with_matches" jsonschema:"number of files that matched, which may exceed the number of files returned"`
 	Files            []FileMatches `json:"files"`
 }
@@ -133,6 +128,7 @@ type ListReposResult struct {
 
 type ListFilesResult struct {
 	Repo      string   `json:"repo"`
+	Rev       string   `json:"rev" jsonschema:"revision the index was built from"`
 	Pattern   string   `json:"pattern,omitempty"`
 	Total     int      `json:"total" jsonschema:"number of indexed files matching the pattern"`
 	Files     []string `json:"files" jsonschema:"repo-relative paths, sorted"`
@@ -142,7 +138,7 @@ type ListFilesResult struct {
 type ReadFileResult struct {
 	Repo       string `json:"repo"`
 	Path       string `json:"path"`
-	Rev        string `json:"rev"`
+	Rev        string `json:"rev" jsonschema:"revision the index was built from"`
 	TotalLines int    `json:"total_lines"`
 	StartLine  int    `json:"start_line"`
 	EndLine    int    `json:"end_line" jsonschema:"last line actually returned"`
@@ -192,7 +188,7 @@ func (s *Server) newServer() *mcp.Server {
 		Instructions: s.instructions(),
 	})
 
-	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &boolFalse, IdempotentHint: true}
+	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false), IdempotentHint: true}
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "search",
@@ -226,7 +222,7 @@ func (s *Server) newServer() *mcp.Server {
 		Name:        "reindex",
 		Title:       "Reindex repositories",
 		Description: "Ask hound to re-scan repositories for changes now instead of waiting for the next poll. Returns immediately; the index swaps in once the rebuild finishes. Only works for repositories configured with enable-push-updates.",
-		Annotations: &mcp.ToolAnnotations{DestructiveHint: &boolFalse, OpenWorldHint: &boolFalse, IdempotentHint: true},
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false), IdempotentHint: true},
 	}, s.reindex)
 
 	return srv
@@ -273,10 +269,6 @@ func (s *Server) repo(name string) (*searcher.Searcher, error) {
 	return sr, nil
 }
 
-func textResult(text string) *mcp.CallToolResult {
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}
-}
-
 func clamp(v, min, max, def int) int {
 	if v == 0 {
 		return def
@@ -288,6 +280,28 @@ func clamp(v, min, max, def int) int {
 		return max
 	}
 	return v
+}
+
+// publicURL returns the repository url unless it points at the server's own
+// filesystem, in which case nothing is returned so server paths never leave
+// the host.
+func publicURL(u string) string {
+	if strings.HasPrefix(u, "file://") || strings.HasPrefix(u, "/") {
+		return ""
+	}
+	return u
+}
+
+// searchError reports a failed search. Regexp errors are useful to the agent
+// and carry no paths, so they pass through; anything that touched the
+// filesystem is logged on the server and reported generically.
+func searchError(repo string, err error) error {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		log.Printf("mcp: search failed in %s: %s", repo, err)
+		return fmt.Errorf("search failed in %s; see the server log", repo)
+	}
+	return fmt.Errorf("search failed in %s: %s", repo, err)
 }
 
 type repoResult struct {
@@ -342,132 +356,42 @@ func (s *Server) search(ctx context.Context, _ *mcp.CallToolRequest, args Search
 	}
 
 	out = SearchResult{Query: args.Query, ReposSearched: repos, Results: []RepoMatches{}}
-
-	var b strings.Builder
-	totalFiles := 0
-	truncated := false
 	for _, name := range repos {
 		res := results[name]
 		if res == nil {
 			continue
 		}
-		totalFiles += res.FilesWithMatch
-
 		rm := RepoMatches{
 			Repo:             name,
 			Rev:              res.Revision,
 			FilesWithMatches: res.FilesWithMatch,
 			Files:            make([]FileMatches, 0, len(res.Matches)),
 		}
-
-		fmt.Fprintf(&b, "## %s (%d files with matches", name, res.FilesWithMatch)
-		if res.FilesWithMatch > len(res.Matches) {
-			fmt.Fprintf(&b, ", showing %d", len(res.Matches))
-		}
-		b.WriteString(")\n")
-
 		for _, fm := range res.Matches {
-			if b.Len() > maxTextBytes {
-				truncated = true
-				break
+			f := FileMatches{
+				Path:          filepath.ToSlash(fm.Filename),
+				AutoGenerated: fm.AutoGenerated,
+				Matches:       make([]Match, 0, len(fm.Matches)),
 			}
-			name := filepath.ToSlash(fm.Filename)
-			f := FileMatches{Path: name, AutoGenerated: fm.AutoGenerated, Matches: make([]Match, 0, len(fm.Matches))}
 			for _, m := range fm.Matches {
 				f.Matches = append(f.Matches, Match{Line: m.LineNumber, Text: m.Line, Before: m.Before, After: m.After})
 			}
 			rm.Files = append(rm.Files, f)
-
-			fmt.Fprintf(&b, "### %s", name)
-			if fm.AutoGenerated {
-				b.WriteString(" (auto-generated)")
-			}
-			b.WriteString("\n")
-			writeMatches(&b, fm.Matches)
-			b.WriteString("\n")
 		}
 		out.Results = append(out.Results, rm)
 		if res.FilesWithMatch > len(rm.Files) {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: only %d of %d matching files returned (raise max_files or narrow with files).",
 				name, len(rm.Files), res.FilesWithMatch))
 		}
-		if truncated {
-			out.Notes = append(out.Notes, "Output truncated: narrow the search with files, repos or a more specific query.")
-			break
-		}
 	}
-
-	if totalFiles == 0 {
-		return textResult(fmt.Sprintf("No matches for %q in %s.", args.Query, strings.Join(repos, ", "))), out, nil
-	}
-
-	head := fmt.Sprintf("%d matching files across %d repositories searched.\n", totalFiles, len(repos))
-	if len(out.Notes) > 0 {
-		head += strings.Join(out.Notes, "\n") + "\n"
-	}
-	return textResult(head + "\n" + b.String()), out, nil
-}
-
-// publicURL returns the repository url unless it points at the server's own
-// filesystem, in which case nothing is returned so server paths never leave
-// the host.
-func publicURL(u string) string {
-	if strings.HasPrefix(u, "file://") || strings.HasPrefix(u, "/") {
-		return ""
-	}
-	return u
-}
-
-// searchError reports a failed search. Regexp errors are useful to the agent
-// and carry no paths, so they pass through; anything that touched the
-// filesystem is logged on the server and reported generically.
-func searchError(repo string, err error) error {
-	var pe *fs.PathError
-	if errors.As(err, &pe) {
-		log.Printf("mcp: search failed in %s: %s", repo, err)
-		return fmt.Errorf("search failed in %s; see the server log", repo)
-	}
-	return fmt.Errorf("search failed in %s: %s", repo, err)
-}
-
-// Write matches grep-style, merging overlapping context blocks so a line
-// is never printed twice.
-func writeMatches(b *strings.Builder, matches []*index.Match) {
-	lastPrinted := 0
-	for _, m := range matches {
-		start := m.LineNumber - len(m.Before)
-		if lastPrinted > 0 && start > lastPrinted+1 {
-			b.WriteString("  ...\n")
-		}
-		for i, line := range m.Before {
-			n := start + i
-			if n <= lastPrinted {
-				continue
-			}
-			fmt.Fprintf(b, "  %d  %s\n", n, line)
-			lastPrinted = n
-		}
-		if m.LineNumber > lastPrinted {
-			fmt.Fprintf(b, "> %d  %s\n", m.LineNumber, m.Line)
-			lastPrinted = m.LineNumber
-		}
-		for i, line := range m.After {
-			n := m.LineNumber + 1 + i
-			if n <= lastPrinted {
-				continue
-			}
-			fmt.Fprintf(b, "  %d  %s\n", n, line)
-			lastPrinted = n
-		}
-	}
+	return nil, out, nil
 }
 
 func (s *Server) listRepos(ctx context.Context, _ *mcp.CallToolRequest, _ ListReposArgs) (*mcp.CallToolResult, ListReposResult, error) {
 	out := ListReposResult{Repos: []RepoInfo{}}
-	var b strings.Builder
 	for _, name := range s.repoNames() {
 		sr := s.idx[name]
-		info := RepoInfo{
+		out.Repos = append(out.Repos, RepoInfo{
 			Name:               name,
 			URL:                publicURL(sr.Repo.Url),
 			Vcs:                sr.Repo.Vcs,
@@ -475,19 +399,9 @@ func (s *Server) listRepos(ctx context.Context, _ *mcp.CallToolRequest, _ ListRe
 			IndexedAt:          sr.IndexedAt(),
 			PollUpdatesEnabled: sr.Repo.PollUpdatesEnabled(),
 			PushUpdatesEnabled: sr.Repo.PushUpdatesEnabled(),
-		}
-		out.Repos = append(out.Repos, info)
-		fmt.Fprintf(&b, "- %s\n", name)
-		if info.URL != "" {
-			fmt.Fprintf(&b, "    url: %s\n", info.URL)
-		}
-		fmt.Fprintf(&b, "    vcs: %s\n    rev: %s\n    indexed: %s\n",
-			info.Vcs, info.Rev, info.IndexedAt.Format(time.RFC3339))
+		})
 	}
-	if len(out.Repos) == 0 {
-		return textResult("No repositories are indexed."), out, nil
-	}
-	return textResult(b.String()), out, nil
+	return nil, out, nil
 }
 
 func (s *Server) listFiles(ctx context.Context, _ *mcp.CallToolRequest, args ListFilesArgs) (*mcp.CallToolResult, ListFilesResult, error) {
@@ -512,7 +426,7 @@ func (s *Server) listFiles(ctx context.Context, _ *mcp.CallToolRequest, args Lis
 		files[i] = filepath.ToSlash(f)
 	}
 	sort.Strings(files)
-	out = ListFilesResult{Repo: args.Repo, Pattern: args.Pattern, Files: []string{}}
+	out = ListFilesResult{Repo: args.Repo, Rev: sr.Rev(), Pattern: args.Pattern, Files: []string{}}
 	for _, f := range files {
 		if re != nil && !re.MatchString(f) {
 			continue
@@ -523,19 +437,7 @@ func (s *Server) listFiles(ctx context.Context, _ *mcp.CallToolRequest, args Lis
 		}
 	}
 	out.Truncated = out.Total > len(out.Files)
-
-	if out.Total == 0 {
-		return textResult(fmt.Sprintf("No indexed files in %s match %q.", args.Repo, args.Pattern)), out, nil
-	}
-
-	head := fmt.Sprintf("%d files in %s", out.Total, args.Repo)
-	if args.Pattern != "" {
-		head += fmt.Sprintf(" matching %q", args.Pattern)
-	}
-	if out.Truncated {
-		head += fmt.Sprintf(" (showing first %d; raise max or refine pattern)", len(out.Files))
-	}
-	return textResult(head + ":\n" + strings.Join(out.Files, "\n") + "\n"), out, nil
+	return nil, out, nil
 }
 
 func (s *Server) readFile(ctx context.Context, _ *mcp.CallToolRequest, args ReadFileArgs) (*mcp.CallToolResult, ReadFileResult, error) {
@@ -573,29 +475,21 @@ func (s *Server) readFile(ctx context.Context, _ *mcp.CallToolRequest, args Read
 		return nil, out, fmt.Errorf("end_line %d is before start_line %d", end, start)
 	}
 
-	out = ReadFileResult{Repo: args.Repo, Path: path.Clean(args.Path), Rev: sr.Rev(), TotalLines: total, StartLine: start}
+	out = ReadFileResult{Repo: args.Repo, Path: filepath.ToSlash(filepath.Clean(args.Path)), Rev: sr.Rev(), TotalLines: total, StartLine: start}
 
-	var b strings.Builder
-	width := len(fmt.Sprint(end))
 	var content strings.Builder
 	n := start
 	for ; n <= end; n++ {
-		if b.Len() > maxReadBytes {
+		if content.Len() > maxReadBytes {
 			out.Truncated = true
 			break
 		}
-		fmt.Fprintf(&b, "%*d  %s\n", width, n, lines[n-1])
 		content.WriteString(lines[n-1])
 		content.WriteByte('\n')
 	}
 	out.EndLine = n - 1
 	out.Content = strings.TrimSuffix(content.String(), "\n")
-
-	head := fmt.Sprintf("%s/%s (%d lines total, showing %d-%d, rev %s)\n", args.Repo, out.Path, total, start, out.EndLine, out.Rev)
-	if out.Truncated {
-		b.WriteString("... output truncated; request a smaller range ...\n")
-	}
-	return textResult(head + b.String()), out, nil
+	return nil, out, nil
 }
 
 func (s *Server) reindex(ctx context.Context, _ *mcp.CallToolRequest, args ReindexArgs) (*mcp.CallToolResult, ReindexResult, error) {
@@ -612,13 +506,5 @@ func (s *Server) reindex(ctx context.Context, _ *mcp.CallToolRequest, args Reind
 			out.Refused = append(out.Refused, name)
 		}
 	}
-
-	var b strings.Builder
-	if len(out.Queued) > 0 {
-		fmt.Fprintf(&b, "Reindex queued for: %s.\n", strings.Join(out.Queued, ", "))
-	}
-	if len(out.Refused) > 0 {
-		fmt.Fprintf(&b, "Not queued (enable-push-updates is false in config for): %s.\n", strings.Join(out.Refused, ", "))
-	}
-	return textResult(b.String()), out, nil
+	return nil, out, nil
 }
