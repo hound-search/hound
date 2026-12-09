@@ -1,7 +1,7 @@
 package client
 
 import (
-	"github.com/hound-search/hound/index"
+	"github.com/hound-search/hound/internal/index"
 )
 
 type Block struct {

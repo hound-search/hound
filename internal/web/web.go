@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/hound-search/hound/api"
-	"github.com/hound-search/hound/config"
-	"github.com/hound-search/hound/searcher"
-	"github.com/hound-search/hound/ui"
+	"github.com/hound-search/hound/internal/api"
+	"github.com/hound-search/hound/internal/config"
+	"github.com/hound-search/hound/internal/searcher"
+	"github.com/hound-search/hound/internal/ui"
 )
 
 // Server is an HTTP server that handles all

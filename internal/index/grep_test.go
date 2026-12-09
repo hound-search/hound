@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hound-search/hound/codesearch/regexp"
+	"github.com/hound-search/hound/internal/codesearch/regexp"
 )
 
 var (

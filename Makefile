@@ -1,7 +1,7 @@
 CMDS := bin/houndd bin/hound
 
 SRCS := $(shell find . -type f -name '*.go')
-UI := $(shell find ui/assets -type f)
+UI := $(shell find internal/ui/assets -type f)
 
 WEBPACK_ARGS := --mode production
 ifdef DEBUG
@@ -10,29 +10,29 @@ endif
 
 ALL: $(CMDS)
 
-ui: ui/dist/.build
+ui: internal/ui/dist/.build
 
 # Use a stamp to track when npm install completed.
 node_modules/build:
 	npm install
 	date -u >> $@
 
-bin/houndd: ui/dist/.build $(SRCS)
+bin/houndd: Makefile internal/ui/dist/.build $(SRCS)
 	go build -o $@ ./cmd/houndd
 
-bin/hound: $(SRCS)
+bin/hound: Makefile $(SRCS)
 	go build -o $@ ./cmd/hound
 
 # Updating existing assets may leave the output directory's mtime unchanged.
-ui/dist/.build: node_modules/build $(UI)
-	mkdir -p ui/dist/ui
-	cp -r ui/assets/* ui/dist/ui
+internal/ui/dist/.build: node_modules/build $(UI) webpack.config.js
+	mkdir -p internal/ui/dist/ui
+	cp -r internal/ui/assets/* internal/ui/dist/ui
 	npx webpack $(WEBPACK_ARGS)
 	touch $@
 
 dev: node_modules/build
 
-test: ui/dist/.build
+test: internal/ui/dist/.build
 	go test github.com/hound-search/hound/...
 	npm test
 
@@ -44,4 +44,4 @@ lint:
 	golangci-lint run ./...
 
 clean:
-	rm -rf bin .build ui/dist node_modules
+	rm -rf bin .build internal/ui/dist node_modules

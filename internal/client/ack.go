@@ -6,8 +6,8 @@ import (
 	"os"
 	"regexp"
 
-	"github.com/hound-search/hound/ansi"
-	"github.com/hound-search/hound/config"
+	"github.com/hound-search/hound/internal/ansi"
+	"github.com/hound-search/hound/internal/config"
 )
 
 type ackPresenter struct {

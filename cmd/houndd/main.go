@@ -15,11 +15,11 @@ import (
 	"syscall"
 
 	"github.com/blang/semver/v4"
-	"github.com/hound-search/hound/api"
-	"github.com/hound-search/hound/config"
-	"github.com/hound-search/hound/searcher"
-	"github.com/hound-search/hound/ui"
-	"github.com/hound-search/hound/web"
+	"github.com/hound-search/hound/internal/api"
+	"github.com/hound-search/hound/internal/config"
+	"github.com/hound-search/hound/internal/searcher"
+	"github.com/hound-search/hound/internal/ui"
+	"github.com/hound-search/hound/internal/web"
 )
 
 const gracefulShutdownSignal = syscall.SIGTERM

@@ -8,8 +8,8 @@ import (
 	"os/user"
 	"regexp"
 
-	"github.com/hound-search/hound/client"
-	"github.com/hound-search/hound/index"
+	"github.com/hound-search/hound/internal/client"
+	"github.com/hound-search/hound/internal/index"
 )
 
 // A uninitialized variable that can be defined during the build process with
