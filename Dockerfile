@@ -9,7 +9,7 @@ RUN make
 FROM alpine:3.23
 
 RUN apk add --no-cache git subversion mercurial breezy openssh tini
-COPY --from=build /src/.build/bin/houndd /bin/houndd
+COPY --from=build /src/bin/houndd /bin/houndd
 
 VOLUME ["/data"]
 
