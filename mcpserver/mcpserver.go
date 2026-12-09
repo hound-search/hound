@@ -9,7 +9,10 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"log"
 	"net/http"
 	"path"
 	"regexp"
@@ -114,7 +117,7 @@ type SearchResult struct {
 
 type RepoInfo struct {
 	Name               string    `json:"name" jsonschema:"repository name to use in other tools"`
-	URL                string    `json:"url" jsonschema:"configured source url of the repository"`
+	URL                string    `json:"url,omitempty" jsonschema:"configured source url of the repository; omitted for repositories indexed from the server's own filesystem"`
 	Vcs                string    `json:"vcs"`
 	Rev                string    `json:"rev" jsonschema:"revision the current index was built from"`
 	IndexedAt          time.Time `json:"indexed_at"`
@@ -329,7 +332,7 @@ func (s *Server) search(ctx context.Context, _ *mcp.CallToolRequest, args Search
 	for range repos {
 		r := <-ch
 		if r.err != nil {
-			return nil, out, fmt.Errorf("search failed in %s: %s", r.name, r.err)
+			return nil, out, searchError(r.name, r.err)
 		}
 		if r.res != nil && len(r.res.Matches) > 0 {
 			results[r.name] = r.res
@@ -402,6 +405,28 @@ func (s *Server) search(ctx context.Context, _ *mcp.CallToolRequest, args Search
 	return textResult(head + "\n" + b.String()), out, nil
 }
 
+// publicURL returns the repository url unless it points at the server's own
+// filesystem, in which case nothing is returned so server paths never leave
+// the host.
+func publicURL(u string) string {
+	if strings.HasPrefix(u, "file://") || strings.HasPrefix(u, "/") {
+		return ""
+	}
+	return u
+}
+
+// searchError reports a failed search. Regexp errors are useful to the agent
+// and carry no paths, so they pass through; anything that touched the
+// filesystem is logged on the server and reported generically.
+func searchError(repo string, err error) error {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		log.Printf("mcp: search failed in %s: %s", repo, err)
+		return fmt.Errorf("search failed in %s; see the server log", repo)
+	}
+	return fmt.Errorf("search failed in %s: %s", repo, err)
+}
+
 // Write matches grep-style, merging overlapping context blocks so a line
 // is never printed twice.
 func writeMatches(b *strings.Builder, matches []*index.Match) {
@@ -441,7 +466,7 @@ func (s *Server) listRepos(ctx context.Context, _ *mcp.CallToolRequest, _ ListRe
 		sr := s.idx[name]
 		info := RepoInfo{
 			Name:               name,
-			URL:                sr.Repo.Url,
+			URL:                publicURL(sr.Repo.Url),
 			Vcs:                sr.Repo.Vcs,
 			Rev:                sr.Rev(),
 			IndexedAt:          sr.IndexedAt(),
@@ -449,8 +474,12 @@ func (s *Server) listRepos(ctx context.Context, _ *mcp.CallToolRequest, _ ListRe
 			PushUpdatesEnabled: sr.Repo.PushUpdatesEnabled(),
 		}
 		out.Repos = append(out.Repos, info)
-		fmt.Fprintf(&b, "- %s\n    url: %s\n    vcs: %s\n    rev: %s\n    indexed: %s\n",
-			name, info.URL, info.Vcs, info.Rev, info.IndexedAt.Format(time.RFC3339))
+		fmt.Fprintf(&b, "- %s\n", name)
+		if info.URL != "" {
+			fmt.Fprintf(&b, "    url: %s\n", info.URL)
+		}
+		fmt.Fprintf(&b, "    vcs: %s\n    rev: %s\n    indexed: %s\n",
+			info.Vcs, info.Rev, info.IndexedAt.Format(time.RFC3339))
 	}
 	if len(out.Repos) == 0 {
 		return textResult("No repositories are indexed."), out, nil
