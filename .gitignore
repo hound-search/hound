@@ -3,7 +3,7 @@
 /data/
 /dist/
 config.json
-/ui/.build
+/ui/dist
 
 .DS_Store
 *.exe

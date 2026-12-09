@@ -7,4 +7,5 @@
 /data
 /.idea
 dist/
+/ui/dist
 config.json
