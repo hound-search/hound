@@ -1,19 +1,33 @@
 # Contributing to Hound
-We welcome (and appreciate) contributions from the community! Give this guide a quick read to ensure your contribution 
+
+We welcome (and appreciate) contributions from the community! Give this guide a quick read to ensure your contribution
 goes as smoothly as possible.
 
 ## Submitting contributions
-If you're just getting started, this guide will help get you started 
+
+If you're just getting started, this guide will help get you started
 [hacking on hound](https://github.com/hound-search/hound#hacking-on-hound).
 
-Once you're ready, open a [pull request](https://github.com/hound-search/hound/compare) with a clear description of 
+Once you're ready, open a [pull request](https://github.com/hound-search/hound/compare) with a clear description of
 your changes (you can read more about pull requests on GitHub [here](http://help.github.com/pull-requests/)).
 
-When you send a pull request, please be sure to include: 
-- unit tests that validate that your changes work as expected (both for Go and for JavaScript changes)
-- concise code comments (it can help to imagine that you're explaining your code to a total stranger)
-- one or more examples, if necessary.
+When you send a pull request, please be sure to include:
+
+-   unit tests that validate that your changes work as expected (both for Go and for JavaScript changes)
+-   keep code comments to a minimal. only include comments when there is a subtle detail that humans are likely to miss. otherwise, aim for code that is easily understood without comments.
+-   one or more examples, if necessary.
 
 ## More
-Hound is a volunteer effort. We do our best to try and review contributions in a timely manner. Any code or feedback 
+
+Hound is a volunteer effort. We do our best to try and review contributions in a timely manner. Any code or feedback
 you share with us is hugely appreciated.
+
+## AI Tool
+
+If you’re using AI tools, stick to these guidelines:
+
+-   Keep PRs as small and focussed as possible
+-   Avoid any unnecessary changes, such as moving or refactoring code (unless that is the explicit intention of the PR)
+-   Review all generated code yourself before opening a PR, and ensure that you understand it. The inability to answer questions about the code you have submitted may result in your PR being rejected or delayed.
+-   Engage with the community review process and expect to make revisions
+-   Do not flood repositories with many PRs or Issues
