@@ -104,6 +104,25 @@ docker stop hound
 There are no special flags to run Hound in production. You can use the `--addr=:6880` flag to control the port to which the server binds.
 Currently, Hound does not support TLS as most users simply run Hound behind either Apache or nginx. However, we are open to contributions to add TLS support.
 
+## Using Hound from an AI agent (MCP)
+
+With `"enable-mcp": true` in `config.json`, `houndd` serves a [Model Context Protocol](https://modelcontextprotocol.io)
+endpoint at `/mcp` (streamable HTTP). Like the rest of Hound it has no authentication, so keep it on localhost or behind
+your proxy. It exposes five tools: `search` (regex search with context, filtered by repos and paths), `list_repos`,
+`list_files`, `read_file` and `reindex`. Every tool returns structured content with a declared output schema.
+
+Register it with your agent, for example in Claude Code:
+
+```
+claude mcp add --transport http hound http://localhost:6080/mcp
+```
+
+or in any client that takes a JSON MCP config:
+
+```json
+{ "mcpServers": { "hound": { "type": "http", "url": "http://localhost:6080/mcp" } } }
+```
+
 ## Why Another Code Search Tool?
 
 We've used many similar tools in the past, and most of them are either too slow, too hard to configure, or require too much software to be installed.
