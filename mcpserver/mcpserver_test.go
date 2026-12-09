@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -179,11 +180,39 @@ func TestListReposDoesNotLeakServerPaths(t *testing.T) {
 	if res.Repos[0].Rev == "" || res.Repos[0].IndexedAt.IsZero() {
 		t.Fatalf("missing rev or index time: %+v", res.Repos[0])
 	}
+	if res.Repos[0].URL != "" {
+		t.Fatalf("url of a file:// repo must be omitted, got %q", res.Repos[0].URL)
+	}
 	raw, _ := json.Marshal(res)
-	for _, leak := range []string{f.dbpath, "vcs-", "idx-"} {
+	for _, leak := range []string{f.src, f.dbpath, "vcs-", "idx-", "file://"} {
 		if strings.Contains(string(raw), leak) || strings.Contains(text, leak) {
 			t.Fatalf("list_repos leaked %q:\n%s\n%s", leak, raw, text)
 		}
+	}
+}
+
+func TestPublicURL(t *testing.T) {
+	cases := map[string]string{
+		"https://github.com/hound-search/hound.git": "https://github.com/hound-search/hound.git",
+		"git@github.com:hound-search/hound.git":     "git@github.com:hound-search/hound.git",
+		"file:///srv/repos/hound":                   "",
+		"/srv/repos/hound":                          "",
+	}
+	for in, want := range cases {
+		if got := publicURL(in); got != want {
+			t.Errorf("publicURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSearchErrorHidesPaths(t *testing.T) {
+	err := searchError("demo", &os.PathError{Op: "open", Path: "/srv/hound/data/idx-1/raw/x", Err: os.ErrNotExist})
+	if strings.Contains(err.Error(), "/srv") {
+		t.Fatalf("path leaked: %s", err)
+	}
+	err = searchError("demo", errors.New("error parsing regexp: missing closing )"))
+	if !strings.Contains(err.Error(), "missing closing") {
+		t.Fatalf("regexp error should pass through: %s", err)
 	}
 }
 
