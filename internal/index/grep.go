@@ -6,7 +6,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/hound-search/hound/codesearch/regexp"
+	"github.com/hound-search/hound/internal/codesearch/regexp"
 )
 
 var nl = []byte{'\n'}

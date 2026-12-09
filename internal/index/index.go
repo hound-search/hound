@@ -11,8 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/hound-search/hound/codesearch/index"
-	"github.com/hound-search/hound/codesearch/regexp"
+	"github.com/hound-search/hound/internal/codesearch/index"
+	"github.com/hound-search/hound/internal/codesearch/regexp"
 )
 
 const (

@@ -6,14 +6,14 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/hound-search/hound/vcs"
+	"github.com/hound-search/hound/internal/vcs"
 )
 
 const exampleConfigFile = "config-example.json"
 
 func rootDir() string {
 	_, file, _, _ := runtime.Caller(0)
-	return filepath.Join(filepath.Dir(file), "..")
+	return filepath.Join(filepath.Dir(file), "..", "..")
 }
 
 // Test that we can parse the example config file. This ensures that as we

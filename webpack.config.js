@@ -2,8 +2,8 @@ const path = require('path');
 
 module.exports = {
     entry: {
-        'ui/js/hound.js': './ui/assets/js/hound.js',
-        'ui/js/excluded_files.js': './ui/assets/js/excluded_files.js',
+        'ui/js/hound.js': './internal/ui/assets/js/hound.js',
+        'ui/js/excluded_files.js': './internal/ui/assets/js/excluded_files.js',
     },
     module: {
         rules: [
@@ -18,6 +18,6 @@ module.exports = {
     },
     output: {
         filename: '[name]',
-        path: path.resolve(__dirname, 'ui/dist')
+        path: path.resolve(__dirname, 'internal/ui/dist')
     }
 };

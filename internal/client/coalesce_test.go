@@ -3,7 +3,7 @@ package client
 import (
 	"testing"
 
-	"github.com/hound-search/hound/index"
+	"github.com/hound-search/hound/internal/index"
 )
 
 // TODO(knorton):

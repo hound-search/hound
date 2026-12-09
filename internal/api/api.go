@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hound-search/hound/config"
-	"github.com/hound-search/hound/index"
-	"github.com/hound-search/hound/searcher"
+	"github.com/hound-search/hound/internal/config"
+	"github.com/hound-search/hound/internal/index"
+	"github.com/hound-search/hound/internal/searcher"
 )
 
 const (

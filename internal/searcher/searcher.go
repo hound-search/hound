@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hound-search/hound/config"
-	"github.com/hound-search/hound/index"
-	"github.com/hound-search/hound/vcs"
+	"github.com/hound-search/hound/internal/config"
+	"github.com/hound-search/hound/internal/index"
+	"github.com/hound-search/hound/internal/vcs"
 )
 
 type Searcher struct {

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/hound-search/hound/codesearch/sparse"
+	"github.com/hound-search/hound/internal/codesearch/sparse"
 )
 
 // Index writing.  See read.go for details of on-disk format.

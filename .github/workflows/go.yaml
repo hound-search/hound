@@ -90,8 +90,8 @@ jobs:
         shell: bash
         run: |
           npm ci
-          mkdir -p ui/dist/ui
-          cp -r ui/assets/* ui/dist/ui/
+          mkdir -p internal/ui/dist/ui
+          cp -r internal/ui/assets/* internal/ui/dist/ui/
           npx webpack --mode production
       - uses: actions/setup-go@v5
         with:
@@ -120,8 +120,8 @@ jobs:
       - name: Build UI
         run: |
           npm ci
-          mkdir -p ui/dist/ui
-          cp -r ui/assets/* ui/dist/ui/
+          mkdir -p internal/ui/dist/ui
+          cp -r internal/ui/assets/* internal/ui/dist/ui/
           npx webpack --mode production
       - uses: actions/setup-go@v5
         with:
