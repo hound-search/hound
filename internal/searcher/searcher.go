@@ -141,6 +141,34 @@ func (s *Searcher) SearchContext(ctx context.Context, pat string, opt *index.Sea
 
 // Get the excluded files as a JSON string. This is only used for returning
 // the data directly to clients (thus JSON).
+// Rev returns the revision the current index was built from.
+func (s *Searcher) Rev() string {
+	s.lck.RLock()
+	defer s.lck.RUnlock()
+	return s.idx.Ref.Rev
+}
+
+// IndexedAt returns when the current index was built.
+func (s *Searcher) IndexedAt() time.Time {
+	s.lck.RLock()
+	defer s.lck.RUnlock()
+	return s.idx.Ref.Time
+}
+
+// Files returns the names of every file in the current index.
+func (s *Searcher) Files() []string {
+	s.lck.RLock()
+	defer s.lck.RUnlock()
+	return s.idx.Files()
+}
+
+// ReadFile returns an indexed file's contents as of the current index.
+func (s *Searcher) ReadFile(name string) ([]byte, error) {
+	s.lck.RLock()
+	defer s.lck.RUnlock()
+	return s.idx.ReadFile(name)
+}
+
 func (s *Searcher) GetExcludedFiles() string {
 	dat, err := s.ReadExcludedFiles()
 	if err != nil {

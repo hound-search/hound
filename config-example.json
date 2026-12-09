@@ -3,6 +3,7 @@
     "dbpath" : "data",
     "title" : "Hound",
     "health-check-uri" : "/healthz",
+    "enable-mcp" : false,
     "vcs-config" : {
         "git" : {
             "detect-ref" : true
