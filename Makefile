@@ -18,10 +18,10 @@ node_modules/build:
 	date -u >> $@
 
 bin/houndd: ui/dist/.build $(SRCS)
-	go build -o $@ github.com/hound-search/hound/cmds/houndd
+	go build -o $@ ./cmd/houndd
 
 bin/hound: $(SRCS)
-	go build -o $@ github.com/hound-search/hound/cmds/hound
+	go build -o $@ ./cmd/hound
 
 # Updating existing assets may leave the output directory's mtime unchanged.
 ui/dist/.build: node_modules/build $(UI)
