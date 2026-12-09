@@ -65,6 +65,11 @@ type Config struct {
 	HealthCheckURI        string                    `json:"health-check-uri"`
 	VCSConfigMessages     map[string]*SecretMessage `json:"vcs-config"`
 	ResultLimit           int                       `json:"result-limit"`
+
+	// EnableMCP serves a Model Context Protocol endpoint at /mcp so AI
+	// agents can search the index. Off by default because the endpoint
+	// is unauthenticated, like the rest of hound.
+	EnableMCP bool `json:"enable-mcp"`
 }
 
 // SecretMessage is just like json.RawMessage but it will not

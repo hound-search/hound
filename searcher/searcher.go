@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hound-search/hound/config"
@@ -28,7 +29,7 @@ type Searcher struct {
 	// update at a time.
 	updateCh chan time.Time
 
-	shutdownRequested bool
+	shutdownRequested atomic.Bool
 	shutdownCh        chan empty
 	doneCh            chan empty
 }
@@ -135,6 +136,34 @@ func (s *Searcher) Search(pat string, opt *index.SearchOptions) (*index.SearchRe
 
 // Get the excluded files as a JSON string. This is only used for returning
 // the data directly to clients (thus JSON).
+// Rev returns the revision the current index was built from.
+func (s *Searcher) Rev() string {
+	s.lck.RLock()
+	defer s.lck.RUnlock()
+	return s.idx.Ref.Rev
+}
+
+// IndexedAt returns when the current index was built.
+func (s *Searcher) IndexedAt() time.Time {
+	s.lck.RLock()
+	defer s.lck.RUnlock()
+	return s.idx.Ref.Time
+}
+
+// Files returns the names of every file in the current index.
+func (s *Searcher) Files() []string {
+	s.lck.RLock()
+	defer s.lck.RUnlock()
+	return s.idx.Files()
+}
+
+// ReadFile returns an indexed file's contents as of the current index.
+func (s *Searcher) ReadFile(name string) ([]byte, error) {
+	s.lck.RLock()
+	defer s.lck.RUnlock()
+	return s.idx.ReadFile(name)
+}
+
 func (s *Searcher) GetExcludedFiles() string {
 	path := filepath.Join(s.idx.GetDir(), "excluded_files.json")
 	dat, err := os.ReadFile(path)
@@ -162,11 +191,24 @@ func (s *Searcher) Update() bool {
 
 // Shut down the searcher cleanly, waiting for any indexing operations to complete.
 func (s *Searcher) Stop() {
+	// The update loop may be awake for another reason (a poll or a pushed
+	// update) when it reads this flag, so it has to be atomic.
+	s.shutdownRequested.Store(true)
 	select {
 	case s.shutdownCh <- empty{}:
-		s.shutdownRequested = true
 	default:
 	}
+}
+
+// Close stops the searcher and releases its index. Use it where a searcher
+// is created directly (tests, embedders) and its files must be released,
+// e.g. before removing the dbpath.
+func (s *Searcher) Close() error {
+	s.Stop()
+	s.Wait()
+	s.lck.Lock()
+	defer s.lck.Unlock()
+	return s.idx.Close()
 }
 
 // Blocks until the searcher's associated goroutine is stopped.
@@ -475,7 +517,7 @@ func newSearcher(
 			// Wait for a signal to proceed
 			s.waitForUpdate(delay)
 
-			if s.shutdownRequested {
+			if s.shutdownRequested.Load() {
 				s.completeShutdown()
 				return
 			}
