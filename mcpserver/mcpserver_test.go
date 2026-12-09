@@ -55,7 +55,7 @@ func setup(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { sr.Stop(); sr.Wait() })
+	t.Cleanup(func() { _ = sr.Close() })
 
 	server := (&Server{idx: map[string]*searcher.Searcher{"demo": sr}}).newServer()
 
