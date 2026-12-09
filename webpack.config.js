@@ -18,6 +18,6 @@ module.exports = {
     },
     output: {
         filename: '[name]',
-        path: path.resolve(__dirname, 'ui/.build')
+        path: path.resolve(__dirname, 'ui/dist')
     }
 };
