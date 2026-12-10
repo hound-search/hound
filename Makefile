@@ -1,6 +1,8 @@
 SRCS := $(shell find . -type f -name '*.go')
 UI := $(shell find internal/ui/assets -type f)
 
+GOLANGCI_LINT_VERSION := v2.15.0
+
 WEBPACK_ARGS := --mode production
 ifdef DEBUG
 	WEBPACK_ARGS := --mode development
@@ -42,15 +44,15 @@ ui/node_modules/.build: ui/package.json ui/package-lock.json
 dev: node_modules/build
 
 test: internal/ui/dist_v1/.build
-	go test github.com/hound-search/hound/...
+	go test -race ./...
 	npm test
 
-lint:
-	export GO111MODULE=on
-	go get github.com/golangci/golangci-lint/cmd/golangci-lint
-	export GOPATH=/tmp/gopath
-	export PATH=$GOPATH/bin:$PATH
-	golangci-lint run ./...
+lint: bin/golangci-lint internal/ui/dist_v1/.build ui/node_modules/.build
+	bin/golangci-lint run ./...
+	cd ui && npm run lint
+
+bin/golangci-lint: Makefile
+	GOBIN="$(CURDIR)/bin" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
 clean:
 	rm -rf bin internal/ui/dist_v1 internal/ui/dist_v2
