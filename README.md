@@ -159,8 +159,7 @@ Currently the following editors have plugins that support Hound:
 #### Requirements:
 
 -   make
--   [npm](https://github.com/npm/cli/#installation)
-    (Usuall npm comes bundled with Node.js. If that's not the case on the system you're using, you can get it [here](https://nodejs.org/en/download))
+-   [Node.js 26](https://nodejs.org/en/download) with npm
 
 ```
 git clone https://github.com/hound-search/hound.git
@@ -188,8 +187,6 @@ npm test
 Any Go files that end in `_test.go` are assumed to be test files. Similarly, any JavaScript files that ends in `.test.js` are automatically run by Jest, our test runner. Tests should live next to the files that they cover.
 [Check out Jest's docs](https://jestjs.io/docs/en/getting-started) for more details on writing Jest tests,
 and [check out Go's testing docs](https://golang.org/pkg/testing/) for more details on testing Go code.
-
-You need to install `Node.js >= 12` and install `jest` by `npm install jest` to run the JS tests.
 
 ### Working on the web UI
 
