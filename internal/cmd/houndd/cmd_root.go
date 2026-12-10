@@ -1,0 +1,177 @@
+package houndd
+
+import (
+	"log"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
+
+	"github.com/hound-search/hound/internal/config"
+	"github.com/hound-search/hound/internal/searcher"
+	"github.com/hound-search/hound/internal/web"
+	"github.com/kellegous/poop"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+)
+
+const gracefulShutdownSignal = syscall.SIGTERM
+
+var (
+	info_log   *log.Logger
+	error_log  *log.Logger
+	_, b, _, _ = runtime.Caller(0)
+	basepath   = filepath.Dir(b)
+)
+
+func Execute() {
+	if err := makeRootCmd().Execute(); err != nil {
+		os.Exit(1)
+	}
+}
+
+type rootFlags struct {
+	ConfigPath string
+	Addr       string
+	Dev        bool
+}
+
+func (f *rootFlags) Register(fs *pflag.FlagSet) {
+	fs.StringVar(
+		&f.ConfigPath,
+		"conf",
+		"config.json",
+		"path to the config file")
+	fs.StringVar(
+		&f.Addr,
+		"addr",
+		":6080",
+		"address to listen on")
+	fs.BoolVar(
+		&f.Dev,
+		"dev",
+		false,
+		"enable development mode")
+}
+
+func makeRootCmd() *cobra.Command {
+	var flags rootFlags
+	cmd := &cobra.Command{
+		Use:   "houndd",
+		Short: "houndd is the Hound search daemon",
+		Long:  `houndd is the Hound search daemon`,
+		Args:  cobra.NoArgs,
+		Run: func(cmd *cobra.Command, args []string) {
+			if err := runRoot(cmd, &flags); err != nil {
+				poop.HitFan(err)
+			}
+		},
+	}
+
+	flags.Register(cmd.Flags())
+	cmd.AddCommand(makeVersionCmd())
+
+	return cmd
+}
+
+func runRoot(_ *cobra.Command, flags *rootFlags) error {
+	// TODO(kellegous): Fix this.
+	info_log = log.New(os.Stdout, "", log.LstdFlags)
+	error_log = log.New(os.Stderr, "", log.LstdFlags)
+
+	var cfg config.Config
+	if err := cfg.LoadFromFile(flags.ConfigPath); err != nil {
+		return poop.Chain(err)
+	}
+
+	// Start the web server on a background routine.
+	ws := web.Start(&cfg, flags.Addr, flags.Dev)
+
+	// It's not safe to be killed during makeSearchers, so register the
+	// shutdown signal here and defer processing it until we are ready.
+	shutdownCh := registerShutdownSignal()
+	idx, ok, err := makeSearchers(&cfg)
+	if err != nil {
+		log.Panic(err)
+	}
+	if !ok {
+		info_log.Println("Some repos failed to index, see output above")
+	} else {
+		info_log.Println("All indexes built!")
+	}
+
+	handleShutdown(shutdownCh, idx)
+
+	host := flags.Addr
+	if strings.HasPrefix(host, ":") { //nolint
+		host = "localhost" + host
+	}
+
+	if flags.Dev {
+		info_log.Printf("[DEV] starting webpack-dev-server at localhost:6081...")
+		webpack := exec.Command("./node_modules/.bin/webpack", "serve", "--mode", "development")
+		webpack.Dir = filepath.Join(basepath, "..", "..", "..")
+		webpack.Stdout = os.Stdout
+		webpack.Stderr = os.Stderr
+		err = webpack.Start()
+		if err != nil {
+			error_log.Println(err)
+		}
+	}
+
+	info_log.Printf("running server at http://%s\n", host)
+
+	// Fully enable the web server now that we have indexes
+	return poop.Chain(ws.ServeWithIndex(idx))
+}
+
+func makeSearchers(cfg *config.Config) (map[string]*searcher.Searcher, bool, error) {
+	// Ensure we have a dbpath
+	if _, err := os.Stat(cfg.DbPath); err != nil {
+		if err := os.MkdirAll(cfg.DbPath, os.ModePerm); err != nil {
+			return nil, false, err
+		}
+	}
+
+	searchers, errs, err := searcher.MakeAll(cfg)
+	if err != nil {
+		return nil, false, err
+	}
+
+	if len(errs) > 0 {
+		// NOTE: This mutates the original config so the repos
+		// are not even seen by other code paths.
+		for name, _ := range errs { //nolint
+			delete(cfg.Repos, name)
+		}
+
+		return searchers, false, nil
+	}
+
+	return searchers, true, nil
+}
+
+func handleShutdown(shutdownCh <-chan os.Signal, searchers map[string]*searcher.Searcher) {
+	go func() {
+		<-shutdownCh
+		info_log.Printf("Graceful shutdown requested...")
+		for _, s := range searchers {
+			s.Stop()
+		}
+
+		for _, s := range searchers {
+			s.Wait()
+		}
+
+		os.Exit(0)
+	}()
+}
+
+func registerShutdownSignal() <-chan os.Signal {
+	shutdownCh := make(chan os.Signal, 1)
+	signal.Notify(shutdownCh, gracefulShutdownSignal)
+	return shutdownCh
+}
