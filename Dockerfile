@@ -1,12 +1,17 @@
-FROM golang:1.26-alpine3.23 AS build
+FROM node:26-alpine3.24 AS node
+FROM golang:1.26-alpine3.24 AS build
 
-RUN apk add --no-cache build-base git npm rsync
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN apk add --no-cache build-base git rsync \
+    && ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 WORKDIR /src
 COPY . /src
 RUN make
 
-FROM alpine:3.23
+FROM alpine:3.24
 
 RUN apk add --no-cache git subversion mercurial breezy openssh tini
 COPY --from=build /src/bin/houndd /bin/houndd
