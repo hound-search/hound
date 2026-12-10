@@ -73,9 +73,6 @@ jobs:
   golangci:
     name: lint
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      checks: write
     strategy:
       fail-fast: false
       matrix:
@@ -86,20 +83,10 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - name: Build UI
-        shell: bash
-        run: |
-          npm ci
-          mkdir -p internal/ui/dist_v1
-          cp -r internal/ui/assets/* internal/ui/dist_v1/
-          npx webpack --mode production
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ matrix.go }}
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@v8
-        with:
-          version: v2.15.0
+      - run: make lint
 
   test:
     strategy:
@@ -117,13 +104,11 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - name: Build UI
-        run: |
-          npm ci
-          mkdir -p internal/ui/dist_v1
-          cp -r internal/ui/assets/* internal/ui/dist_v1/
-          npx webpack --mode production
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ matrix.go }}
-      - run: go test -race ./...
+      - name: Install Make on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install make --yes --no-progress
+      - run: make test SHELL=bash
