@@ -2,8 +2,8 @@
 /node_modules/
 /data/
 config.json
-/internal/ui/dist
-/internal/ui/dist_v1
+/internal/ui/dist_v1/
+/internal/ui/dist_v2/
 /user/
 
 .DS_Store
