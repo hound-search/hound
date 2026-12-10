@@ -1,5 +1,3 @@
-CMDS := bin/houndd bin/hound
-
 SRCS := $(shell find . -type f -name '*.go')
 UI := $(shell find internal/ui/assets -type f)
 
@@ -8,26 +6,37 @@ ifdef DEBUG
 	WEBPACK_ARGS := --mode development
 endif
 
-ALL: $(CMDS)
+ASSETS := internal/ui/dist_v1/.build \
+		  internal/ui/dist_v2/index.html
 
-ui: internal/ui/dist_v1/.build
+ALL: bin/hound bin/houndd
+
+.PHONY: all ui dev test lint clean
+
+ui: $(ASSETS)
 
 # Use a stamp to track when npm install completed.
 node_modules/build:
 	npm install
 	date -u >> $@
 
-bin/houndd: Makefile internal/ui/dist_v1/.build $(SRCS)
+bin/houndd: Makefile $(SRCS) $(ASSETS)
 	go build -o $@ ./cmd/houndd
 
 bin/hound: Makefile $(SRCS)
 	go build -o $@ ./cmd/hound
 
-# Updating existing assets may leave the output directory's mtime unchanged.
 internal/ui/dist_v1/.build: node_modules/build $(UI) webpack.config.js
 	mkdir -p internal/ui/dist_v1
 	cp -r internal/ui/assets/* internal/ui/dist_v1
 	npx webpack $(WEBPACK_ARGS)
+	touch $@
+
+internal/ui/dist_v2/index.html: ui/node_modules/.build $(shell find ui -path ui/node_modules -prune -o -type f -print)
+	cd ui && npm run build
+
+ui/node_modules/.build: ui/package.json ui/package-lock.json
+	cd ui && npm install
 	touch $@
 
 dev: node_modules/build
@@ -44,4 +53,7 @@ lint:
 	golangci-lint run ./...
 
 clean:
-	rm -rf bin .build internal/ui/dist_v1 node_modules
+	rm -rf bin internal/ui/dist_v1 internal/ui/dist_v2
+
+nuke: clean
+	rm -rf node_modules ui/node_modules
