@@ -1,9 +1,9 @@
 /bin/
 /node_modules/
 /data/
-/dist/
 config.json
 /internal/ui/dist
+/user/
 
 .DS_Store
 *.exe
