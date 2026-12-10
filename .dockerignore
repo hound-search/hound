@@ -8,4 +8,5 @@
 /.idea
 dist/
 /internal/ui/dist
+/internal/ui/dist_v1
 config.json
