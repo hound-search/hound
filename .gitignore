@@ -3,6 +3,7 @@
 /data/
 config.json
 /internal/ui/dist
+/internal/ui/dist_v1
 /user/
 
 .DS_Store
