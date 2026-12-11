@@ -15,7 +15,7 @@ ConfigOption | Description | Default Values
 :------ | :----- | :-----
 max-concurrent-indexers | defines the total number of indexers required to be used for indexing code | 2
 health-check-uri |  health check url for hound | `/healthz`
-dbpath | absolute file path where the `config.json` file exists| `data`
+dbpath | Directory where Hound stores repository checkouts and search indexes. Relative paths are resolved from the directory containing the config file. | `db`
 title | Title used for the application | Hound
 url-pattern | composed of base url and anchor values in form of key value pairs | n/a
 vcs-config | holds the version control config, default VCS used in Hound is git.Other options for VCS are svn,mercurial,bitbucket,hg, etc.Refer to `config-example.json` to get the list of vcs and usage. Below tables provide detailed options list of each type of vcs | git

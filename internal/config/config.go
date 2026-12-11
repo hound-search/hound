@@ -13,6 +13,7 @@ const (
 	defaultPushEnabled           = false
 	defaultPollEnabled           = true
 	defaultTitle                 = "Hound"
+	defaultDbPath                = "db"
 	defaultVcs                   = "git"
 	defaultBaseUrl               = "{url}/blob/{rev}/{path}{anchor}"
 	defaultAnchor                = "#L{line}"
@@ -203,6 +204,9 @@ func (c *Config) LoadFromFile(filename string) error {
 		c.Title = defaultTitle
 	}
 
+	if c.DbPath == "" {
+		c.DbPath = defaultDbPath
+	}
 	if !filepath.IsAbs(c.DbPath) {
 		path, err := filepath.Abs(
 			filepath.Join(filepath.Dir(filename), c.DbPath))
