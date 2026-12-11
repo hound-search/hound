@@ -220,6 +220,16 @@ Created at [Etsy](https://www.etsy.com) by:
 
 Hound is maintained by:
 
+-   [Kelly Norton](https://github.com/kellegous)
+
+## Thank You
+
+Thank you to OpenAI for supporting Hound and other open source projects through the [Codex for Open Source program](https://developers.openai.com/community/codex-for-oss).
+
+### Former Maintainers
+
+Thank you to the former maintainers who helped build and maintain Hound.
+
 -   [David Schott](https://github.com/dschott68)
 -   [Jacob Rose](https://github.com/jacobrose)
 -   [Nick Sawyer](https://github.com/nickmoorman)
