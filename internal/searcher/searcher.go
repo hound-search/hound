@@ -283,9 +283,21 @@ func init() {
 // occurred and no other return values are valid. If an error occurs that is specific
 // to a particular searcher, that searcher will not be present in the searcher map and
 // will have an error entry in the error map.
-func MakeAll(cfg *config.Config) (map[string]*Searcher, map[string]error, error) {
+//
+// prog, if non-nil, is updated as each repo finishes indexing and is
+// marked ready once every repo has succeeded or failed. It may be
+// shared with the web server so progress can be polled over HTTP
+// while indexes are still building. A nil prog is replaced with a
+// throwaway one so progress is still logged.
+func MakeAll(cfg *config.Config, prog *Progress) (map[string]*Searcher, map[string]error, error) {
 	errs := map[string]error{}
 	searchers := map[string]*Searcher{}
+
+	n := len(cfg.Repos)
+	if prog == nil {
+		prog = NewProgress(n)
+	}
+	prog.SetTotal(n)
 
 	refs, err := findExistingRefs(cfg.DbPath)
 	if err != nil {
@@ -294,26 +306,32 @@ func MakeAll(cfg *config.Config) (map[string]*Searcher, map[string]error, error)
 
 	lim := makeLimiter(cfg.MaxConcurrentIndexers)
 
-	n := len(cfg.Repos)
 	// Channel to receive the results from newSearcherConcurrent function.
 	resultCh := make(chan searcherResult, n)
+
+	log.Printf("Building indexes for %d repositories...", n)
 
 	// Start new searchers for all repos in different go routines while
 	// respecting cfg.MaxConcurrentIndexers.
 	for name, repo := range cfg.Repos {
-		go newSearcherConcurrent(cfg.DbPath, name, repo, refs, lim, resultCh)
+		go newSearcherConcurrent(cfg.DbPath, name, repo, refs, lim, prog, resultCh)
 	}
 
 	// Collect the results on resultCh channel for all repos.
 	for i := 0; i < n; i++ {
 		r := <-resultCh
+		prog.Finish(r.name, r.err == nil)
+		snap := prog.Snapshot()
 		if r.err != nil {
-			log.Print(r.err)
+			log.Printf("Failed to index %s (%d/%d, %.1f%%): %v", r.name, snap.Completed, snap.Total, snap.Percent, r.err)
 			errs[r.name] = r.err
 			continue
 		}
+		log.Printf("Indexed %s (%d/%d, %.1f%%)", r.name, snap.Completed, snap.Total, snap.Percent)
 		searchers[r.name] = r.searcher
 	}
+
+	prog.MarkReady()
 
 	if err := refs.removeUnclaimed(); err != nil {
 		return nil, nil, err
@@ -509,11 +527,14 @@ func newSearcherConcurrent(
 	repo *config.Repo,
 	refs *foundRefs,
 	lim limiter,
+	prog *Progress,
 	resultCh chan searcherResult) {
 
 	// acquire a token from the rate limiter
 	lim.Acquire()
 	defer lim.Release()
+
+	prog.Start(name)
 
 	s, err := newSearcher(dbpath, name, repo, refs, lim)
 	if err != nil {

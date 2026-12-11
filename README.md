@@ -143,6 +143,26 @@ There are a couple of ways to get Hound to index private repositories:
 
 By default Hound polls the URL in the config for updates every 30 seconds. You can override this value by setting the `ms-between-poll` key on a per repo basis in the config. If you are indexing a large number of repositories, you may also be interested in tweaking the `max-concurrent-indexers` property. You can see how these work in the [example config](config-example.json).
 
+## Checking Indexing Progress
+
+With many repositories the initial index build can take a while. Hound logs one line per repository as it finishes, including how many repositories are done overall:
+
+```
+2026/01/01 09:00:00 Building indexes for 1300 repositories...
+2026/01/01 09:00:05 Indexed some-repo (1/1300, 0.1%)
+...
+2026/01/01 09:10:00 Failed to index other-repo (512/1300, 39.4%): ...
+```
+
+The same progress is available over HTTP while indexes are still building (the search UI and search APIs return `503` until then):
+
+```
+$ curl http://localhost:6080/api/v1/status
+{"ready":false,"total":1300,"indexed":511,"failed":1,"completed":512,"remaining":788,"percent":39.4,"in-progress":["some-repo"],"elapsed-ms":600000,"eta-seconds":923}
+```
+
+`ready` flips to `true` once every repository has either been indexed or failed, which is also when Hound starts answering searches. `eta-seconds` is a rough estimate of the remaining time at the current completion rate and is omitted until the first repository finishes. Counting `idx-*`/`vcs-*` directories under the data path is not a reliable progress measure: there is one of each per repository, plus leftovers from previous runs.
+
 ## Editor Integration
 
 Currently the following editors have plugins that support Hound:
