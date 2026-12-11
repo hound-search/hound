@@ -1,4 +1,4 @@
-import { EscapeRegExp, ToJSRegExp, UrlParts, UrlToRepo } from "./common";
+import { EscapeRegExp, ReposFromParam, SelectedValues, ToJSRegExp, UrlParts, UrlToRepo } from "./common";
 import { Signal } from "./signal";
 import reqwest from 'reqwest';
 import { merge } from 'merge-anything';
@@ -320,7 +320,7 @@ var SearchBar = React.createClass({
         return {
             state: null,
             allRepos: [],
-            repos: [],
+            repos: ReposFromParam(this.props.repos),
         };
     },
     queryGotKeydown: function (event) {
@@ -392,7 +392,7 @@ var SearchBar = React.createClass({
     getParams: function () {
         // selecting all repos is the same as not selecting any, so normalize the url
         // to have none.
-        var repos = Model.ValidRepos(this.refs.repos.state.value);
+        var repos = Model.ValidRepos(this.state.repos);
         if (repos.length == Model.RepoCount()) {
             repos = [];
         }
@@ -418,6 +418,10 @@ var SearchBar = React.createClass({
         literal.checked = ParamValueToBool(params.literal);
         files.value = params.files;
         excludeFiles.value = params.excludeFiles;
+        this.setState({ repos: ReposFromParam(params.repos) });
+    },
+    reposChanged: function (event) {
+        this.setState({ repos: SelectedValues(event.target.options) });
     },
     hasAdvancedValues: function () {
         return (
@@ -590,6 +594,8 @@ var SearchBar = React.createClass({
                                     className="form-control multiselect"
                                     multiple={true}
                                     size={Math.min(16, repoCount)}
+                                    value={this.state.repos}
+                                    onChange={this.reposChanged}
                                     ref="repos"
                                 >
                                     {repoOptions}
@@ -993,7 +999,7 @@ var ResultView = React.createClass({
 var App = React.createClass({
     componentWillMount: function () {
         var params = ParamsFromUrl(),
-            repos = params.repos == "" ? [] : params.repos.split(",");
+            repos = ReposFromParam(params.repos);
 
         this.setState({
             q: params.q,
@@ -1011,13 +1017,15 @@ var App = React.createClass({
                 model.ValidRepos(_this.state.repos).length == model.RepoCount()
             ) {
                 _this.setState({ repos: [] });
+                if (_this.refs.searchBar) {
+                    _this.refs.searchBar.setState({ repos: [] });
+                }
             }
         });
 
         Model.didSearch.tap(function (model, results, stats) {
             _this.refs.searchBar.setState({
                 stats: stats,
-                repos: repos,
             });
 
             _this.refs.resultView.setState({
