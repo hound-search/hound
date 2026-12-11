@@ -6,6 +6,8 @@ config.json
 /internal/ui/dist_v1/
 /internal/ui/dist_v2/
 /user/
+/hound.pb.go
+/houndconnect/hound.connect.go
 
 .DS_Store
 *.exe

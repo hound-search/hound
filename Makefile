@@ -1,7 +1,11 @@
-SRCS := $(shell find . -type f -name '*.go')
-UI := $(shell find internal/ui/assets -type f)
-
 GOLANGCI_LINT_VERSION := v2.15.0
+
+BE_PROTOS := \
+	hound.pb.go \
+	houndconnect/hound.connect.go
+
+SRCS := $(filter-out $(BE_PROTOS),$(patsubst ./%,%,$(shell find . -type f -name '*.go'))) $(BE_PROTOS)
+UI := $(shell find internal/ui/assets -type f)
 
 WEBPACK_ARGS := --mode production
 ifdef DEBUG
@@ -13,9 +17,15 @@ ASSETS := internal/ui/dist_v1/.build \
 
 ALL: bin/hound bin/houndd
 
-.PHONY: all ui dev test lint clean
+.PHONY: all ui proto dev test lint clean
 
 ui: $(ASSETS)
+
+proto: $(BE_PROTOS)
+
+# A multi-target pattern rule tells Make that one invocation writes both files.
+%.pb.go houndconnect/%.connect.go: %.proto buf.yaml buf.gen.yaml go.mod go.sum
+	go tool buf generate --path $<
 
 # Use a stamp to track when npm install completed.
 node_modules/build:
@@ -43,11 +53,11 @@ ui/node_modules/.build: ui/package.json ui/package-lock.json
 
 dev: node_modules/build
 
-test: internal/ui/dist_v1/.build
+test: $(BE_PROTOS) $(ASSETS)
 	go test -race ./...
 	npm test
 
-lint: bin/golangci-lint internal/ui/dist_v1/.build ui/node_modules/.build
+lint: $(BE_PROTOS) bin/golangci-lint $(ASSETS)
 	bin/golangci-lint run ./...
 	cd ui && npm run lint
 
@@ -56,6 +66,7 @@ bin/golangci-lint: Makefile
 
 clean:
 	rm -rf bin internal/ui/dist_v1 internal/ui/dist_v2
+	rm -f $(BE_PROTOS)
 
 nuke: clean
 	rm -rf node_modules ui/node_modules

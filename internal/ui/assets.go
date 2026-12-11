@@ -3,6 +3,8 @@ package ui
 import (
 	"embed"
 	"io"
+	"io/fs"
+	"net/http"
 	"os"
 )
 
@@ -10,6 +12,17 @@ import (
 //
 //go:embed dist_v1
 var assetsFS embed.FS
+
+//go:embed dist_v2
+var v2Assets embed.FS
+
+func AssetsV2() (http.Handler, error) {
+	s, err := fs.Sub(v2Assets, "dist_v2")
+	if err != nil {
+		return nil, err
+	}
+	return http.FileServer(http.FS(s)), nil
+}
 
 // AssetInfo loads and returns the asset info for the given name.
 // It returns an error if the asset could not be found or

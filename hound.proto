@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package hound;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/wrappers.proto";
+
+option go_package = "github.com/hound-search/hound";
+
+service HoundService {
+  rpc GetRepos(GetReposRequest) returns (GetReposResponse);
+}
+
+message GetReposRequest {}
+message GetReposResponse {
+  repeated Repo repos = 1;
+}
+
+message Repo {
+  string name = 1;
+  string url = 2;
+  string display_name = 3;
+  google.protobuf.Duration polling_interval = 4;
+  string vcs = 5;
+  UrlPattern url_pattern = 6;
+  bool exclude_dot_files = 7;
+  google.protobuf.BoolValue poll_updates_enabled = 8;
+  google.protobuf.BoolValue push_updates_enabled = 9;
+  repeated string auto_generated_files = 10;
+}
+
+message UrlPattern {
+  string base_url = 1;
+  string anchor = 2;
+}
