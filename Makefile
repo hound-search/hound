@@ -17,11 +17,14 @@ ASSETS := internal/ui/dist_v1/.build \
 
 ALL: bin/hound bin/houndd
 
-.PHONY: all ui proto dev test lint clean
+.PHONY: all ui proto check-ui dev test lint clean
 
 ui: $(ASSETS)
 
 proto: $(BE_PROTOS)
+
+check-ui:
+	./misc/check-ui-assets.sh
 
 # A multi-target pattern rule tells Make that one invocation writes both files.
 %.pb.go houndconnect/%.connect.go: %.proto buf.yaml buf.gen.yaml go.mod go.sum
