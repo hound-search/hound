@@ -1,4 +1,4 @@
-import { EscapeRegExp, ReposFromParam, SelectedValues, ToJSRegExp, UrlParts, UrlToRepo } from "./common";
+import { EscapeRegExp, ReposFromParam, SelectedValues, ToJSRegExp, UrlParts, UrlToRepo, ValidRepos as FilterValidRepos } from "./common";
 import { Signal } from "./signal";
 import reqwest from 'reqwest';
 import { merge } from 'merge-anything';
@@ -79,13 +79,7 @@ var Model = {
     didLoadRepos: new Signal(),
 
     ValidRepos: function (repos) {
-        var all = this.repos,
-            seen = {};
-        return repos.filter(function (repo) {
-            var valid = all[repo] && !seen[repo];
-            seen[repo] = true;
-            return valid;
-        });
+        return FilterValidRepos(repos, this.repos);
     },
 
     RepoCount: function () {

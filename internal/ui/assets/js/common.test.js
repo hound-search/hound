@@ -1,4 +1,4 @@
-import { EscapeRegExp, ExpandVars, ReposFromParam, SelectedValues, ToJSRegExp, UrlToRepo, UrlParts } from "./common";
+import { EscapeRegExp, ExpandVars, ReposFromParam, SelectedValues, ToJSRegExp, UrlToRepo, UrlParts, ValidRepos } from "./common";
 
 describe("EscapeRegExp", () => {
     const testRegs = [
@@ -101,6 +101,38 @@ describe("ReposFromParam", () => {
         expect(ReposFromParam(["my-repo"])).toEqual(["my-repo"]);
         expect(ReposFromParam([])).toEqual([]);
         expect(ReposFromParam(["repo-a", ""])).toEqual(["repo-a"]);
+    });
+});
+
+describe("ValidRepos", () => {
+    const allRepos = {
+        "project/repo1": {},
+        "project/subproject/repo2": {},
+        "project/subproject/repo3": {},
+    };
+
+    test("keeps filters that name a configured repo", () => {
+        expect(ValidRepos(["project/repo1"], allRepos)).toEqual(["project/repo1"]);
+    });
+
+    test("drops filters that name no configured repo", () => {
+        expect(ValidRepos(["missing"], allRepos)).toEqual([]);
+    });
+
+    test("keeps wildcard subgroup filters", () => {
+        expect(ValidRepos(["project/subproject/*"], allRepos)).toEqual([
+            "project/subproject/*",
+        ]);
+        expect(ValidRepos(["*/repo2", "project/*"], allRepos)).toEqual([
+            "*/repo2",
+            "project/*",
+        ]);
+    });
+
+    test("removes duplicate filters", () => {
+        expect(
+            ValidRepos(["project/repo1", "project/repo1", "project/subproject/*", "project/subproject/*"], allRepos)
+        ).toEqual(["project/repo1", "project/subproject/*"]);
     });
 });
 
