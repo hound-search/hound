@@ -19,6 +19,7 @@ import (
 
 type service struct {
 	idx map[string]*searcher.Searcher
+	cfg *config.Config
 }
 
 var _ houndconnect.HoundServiceHandler = (*service)(nil)

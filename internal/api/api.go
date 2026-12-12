@@ -45,56 +45,6 @@ func writeError(w http.ResponseWriter, err error, status int) {
 	}, status)
 }
 
-type searchResponse struct {
-	repo string
-	res  *index.SearchResponse
-	err  error
-}
-
-/**
- * Searches all repos in parallel.
- */
-func searchAll(
-	query string,
-	opts *index.SearchOptions,
-	repos []string,
-	idx map[string]*searcher.Searcher,
-	filesOpened *int,
-	duration *int,
-) (map[string]*index.SearchResponse, error) {
-	startedAt := time.Now()
-
-	n := len(repos)
-
-	// use a buffered channel to avoid routine leaks on errs.
-	ch := make(chan *searchResponse, n)
-	for _, repo := range repos {
-		go func(repo string) {
-			fms, err := idx[repo].Search(query, opts)
-			ch <- &searchResponse{repo, fms, err}
-		}(repo)
-	}
-
-	res := map[string]*index.SearchResponse{}
-	for i := 0; i < n; i++ {
-		r := <-ch
-		if r.err != nil {
-			return nil, r.err
-		}
-
-		if r.res.Matches == nil {
-			continue
-		}
-
-		res[r.repo] = r.res
-		*filesOpened += r.res.FilesOpened
-	}
-
-	*duration = int(time.Now().Sub(startedAt).Seconds() * 1000) //nolint
-
-	return res, nil
-}
-
 // Used for parsing flags from form values.
 func parseAsBool(v string) bool {
 	v = strings.ToLower(v)
@@ -206,26 +156,32 @@ func Setup(m *http.ServeMux, idx map[string]*searcher.Searcher, defaultMaxResult
 			maxLinesOfContext,
 			defaultLinesOfContext)
 
-		var filesOpened int
-		var durationMs int
-
-		results, err := searchAll(query, &opt, repos, idx, &filesOpened, &durationMs)
+		startedAt := time.Now()
+		results, err := searcher.SearchAll(r.Context(), query, &opt, repos, idx)
 		if err != nil {
 			// TODO(knorton): Return ok status because the UI expects it for now.
 			writeError(w, err, http.StatusOK)
 			return
 		}
 
+		duration := int(time.Since(startedAt).Milliseconds())
 		var res struct {
 			Results map[string]*index.SearchResponse
 			Stats   *Stats `json:",omitempty"`
 		}
 
-		res.Results = results
+		res.Results = make(map[string]*index.SearchResponse)
+		var filesOpened int
+		for _, result := range results {
+			if result.Response.Matches != nil {
+				res.Results[result.Repo] = result.Response
+				filesOpened += result.Response.FilesOpened
+			}
+		}
 		if stats {
 			res.Stats = &Stats{
 				FilesOpened: filesOpened,
-				Duration:    durationMs,
+				Duration:    duration,
 			}
 		}
 

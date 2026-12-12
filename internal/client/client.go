@@ -10,6 +10,7 @@ import (
 
 	"github.com/hound-search/hound/internal/config"
 	"github.com/hound-search/hound/internal/index"
+	"golang.org/x/sync/errgroup"
 )
 
 type Response struct {
@@ -130,27 +131,26 @@ func LoadRepos(repos map[string]*config.Repo, cfg *Config) error {
 
 // Execute a search and load the list of repositories in parallel on the host.
 func SearchAndLoadRepos(cfg *Config, pattern, repos, files string, context int, ignoreCase, stats bool) (*Response, map[string]*config.Repo, error) {
-	chs := make(chan error)
+	var group errgroup.Group
 	var res Response
-	go func() {
-		chs <- Search(&res, cfg, pattern, repos, files, context, ignoreCase, stats)
-	}()
+	var searchErr error
+	group.Go(func() error {
+		searchErr = Search(&res, cfg, pattern, repos, files, context, ignoreCase, stats)
+		return searchErr
+	})
 
-	chr := make(chan error)
 	rep := map[string]*config.Repo{}
-	go func() {
-		chr <- LoadRepos(rep, cfg)
-	}()
+	group.Go(func() error {
+		return LoadRepos(rep, cfg)
+	})
 
-	// must ready both channels before returning to avoid routine/channel leak.
-	errS, errR := <-chs, <-chr
-
-	if errS != nil {
-		return nil, nil, errS
+	err := group.Wait()
+	// Keep the search error when both requests fail.
+	if searchErr != nil {
+		return nil, nil, searchErr
 	}
-
-	if errR != nil {
-		return nil, nil, errR
+	if err != nil {
+		return nil, nil, err
 	}
 
 	return &res, rep, nil
