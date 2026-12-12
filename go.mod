@@ -5,6 +5,7 @@ go 1.26.7
 require (
 	connectrpc.com/connect/v2 v2.0.2
 	github.com/blang/semver/v4 v4.0.0
+	github.com/kellegous/buildname v0.2.0
 	github.com/kellegous/poop v0.10.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
