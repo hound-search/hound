@@ -5,15 +5,19 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/hound-search/hound/internal/config"
 )
 
-// Progress tracks the initial indexing of all configured repositories.
+// Builder tracks the initial indexing of all configured repositories.
 //
-// It is written by the goroutines building indexes in MakeAll and read by
+// It is written by the goroutines building indexes in Build and read by
 // the HTTP server, so it is safe for concurrent use. All methods are
-// no-ops on a nil *Progress so callers that do not care about progress
+// no-ops on a nil *Builder so callers that do not care about progress
 // do not need to special-case it.
-type Progress struct {
+type Builder struct {
+	cfg *config.Config
+
 	mu         sync.Mutex
 	total      int
 	indexed    int
@@ -24,9 +28,9 @@ type Progress struct {
 	ready      bool
 }
 
-// Snapshot is a point-in-time view of Progress, suitable for serving
+// Status is a point-in-time view of a Builder, suitable for serving
 // as JSON from the status endpoint.
-type Snapshot struct {
+type Status struct {
 	Ready      bool     `json:"ready"`
 	Total      int      `json:"total"`
 	Indexed    int      `json:"indexed"`
@@ -43,118 +47,123 @@ type Snapshot struct {
 	EtaSeconds int64 `json:"eta-seconds,omitempty"`
 }
 
-// NewProgress creates a Progress that expects total repositories to be
-// indexed. The clock starts now, when the first snapshot is taken the
-// elapsed time is measured from here.
-func NewProgress(total int) *Progress {
-	return &Progress{
+// MakeAll creates a Builder for the repositories in cfg. It does not
+// build any searchers; call Build for that.
+func MakeAll(cfg *config.Config) *Builder {
+	b := newBuilder(len(cfg.Repos))
+	b.cfg = cfg
+	return b
+}
+
+func newBuilder(total int) *Builder {
+	return &Builder{
 		total:     total,
 		inFlight:  map[string]bool{},
 		startedAt: time.Now(),
 	}
 }
 
-// SetTotal updates the expected number of repositories. MakeAll calls
-// this so a Progress created before the config was loaded (e.g. by the
+// setTotal updates the expected number of repositories. Build calls
+// this so a Builder created before the config was loaded (e.g. by the
 // web server) still reports the right total.
-func (p *Progress) SetTotal(total int) {
-	if p == nil {
+func (b *Builder) setTotal(total int) {
+	if b == nil {
 		return
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.total = total
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.total = total
 }
 
-// Start records that indexing of the named repository has begun.
-func (p *Progress) Start(name string) {
-	if p == nil {
+// start records that indexing of the named repository has begun.
+func (b *Builder) start(name string) {
+	if b == nil {
 		return
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.inFlight == nil {
-		p.inFlight = map[string]bool{}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.inFlight == nil {
+		b.inFlight = map[string]bool{}
 	}
-	p.inFlight[name] = true
+	b.inFlight[name] = true
 }
 
-// Finish records that indexing of the named repository has ended,
+// finish records that indexing of the named repository has ended,
 // successfully or not.
-func (p *Progress) Finish(name string, success bool) {
-	if p == nil {
+func (b *Builder) finish(name string, success bool) {
+	if b == nil {
 		return
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	delete(p.inFlight, name)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.inFlight, name)
 	if success {
-		p.indexed++
+		b.indexed++
 	} else {
-		p.failed++
+		b.failed++
 	}
 }
 
-// MarkReady records that the initial index build is over: search can
-// begin on whatever was indexed successfully. Called once by MakeAll
+// markReady records that the initial index build is over: search can
+// begin on whatever was indexed successfully. Called once by Build
 // after every repository has either succeeded or failed.
-func (p *Progress) MarkReady() {
-	if p == nil {
+func (b *Builder) markReady() {
+	if b == nil {
 		return
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.ready = true
-	p.finishedAt = time.Now()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.ready = true
+	b.finishedAt = time.Now()
 }
 
-// Snapshot returns the current state of the initial index build.
-func (p *Progress) Snapshot() Snapshot {
-	if p == nil {
-		return Snapshot{InProgress: []string{}}
+// Status returns the current state of the initial index build.
+func (b *Builder) Status() *Status {
+	if b == nil {
+		return &Status{InProgress: []string{}}
 	}
 
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	b.mu.Lock()
+	defer b.mu.Unlock()
 
-	completed := p.indexed + p.failed
-	remaining := p.total - completed
+	completed := b.indexed + b.failed
+	remaining := b.total - completed
 	if remaining < 0 {
 		remaining = 0
 	}
 
 	percent := 0.0
-	if p.total > 0 {
-		percent = math.Round(1000*float64(completed)/float64(p.total)) / 10
-	} else if p.ready {
+	if b.total > 0 {
+		percent = math.Round(1000*float64(completed)/float64(b.total)) / 10
+	} else if b.ready {
 		percent = 100
 	}
 
 	end := time.Now()
-	if p.ready {
-		end = p.finishedAt
+	if b.ready {
+		end = b.finishedAt
 	}
-	elapsed := end.Sub(p.startedAt)
+	elapsed := end.Sub(b.startedAt)
 	if elapsed < 0 {
 		elapsed = 0
 	}
 
 	var etaSeconds int64
-	if !p.ready && completed > 0 && remaining > 0 && elapsed > 0 {
+	if !b.ready && completed > 0 && remaining > 0 && elapsed > 0 {
 		etaSeconds = elapsed.Milliseconds() * int64(remaining) / int64(completed) / 1000
 	}
 
-	inProgress := make([]string, 0, len(p.inFlight))
-	for name := range p.inFlight {
+	inProgress := make([]string, 0, len(b.inFlight))
+	for name := range b.inFlight {
 		inProgress = append(inProgress, name)
 	}
 	sort.Strings(inProgress)
 
-	return Snapshot{
-		Ready:      p.ready,
-		Total:      p.total,
-		Indexed:    p.indexed,
-		Failed:     p.failed,
+	return &Status{
+		Ready:      b.ready,
+		Total:      b.total,
+		Indexed:    b.indexed,
+		Failed:     b.failed,
 		Completed:  completed,
 		Remaining:  remaining,
 		Percent:    percent,

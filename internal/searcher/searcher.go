@@ -266,7 +266,7 @@ func reportOnMemory() {
 // Utility function for producing a hex encoded sha1 hash for a string.
 func hashFor(name string) string {
 	h := sha1.New()
-	h.Write([]byte(name))  //nolint
+	h.Write([]byte(name)) //nolint
 	return hex.EncodeToString(h.Sum(nil))
 }
 
@@ -282,26 +282,23 @@ var rng = struct {
 	*rand.Rand
 }{Rand: rand.New(rand.NewSource(time.Now().UnixNano()))}
 
-// Make a searcher for each repo in the Config. This function kind of has a notion
-// of partial errors. First, if the error returned is non-nil then a fatal error has
-// occurred and no other return values are valid. If an error occurs that is specific
-// to a particular searcher, that searcher will not be present in the searcher map and
-// will have an error entry in the error map.
+// Build makes a searcher for each repo in the Config. This function kind of has
+// a notion of partial errors. First, if the error returned is non-nil then a
+// fatal error has occurred and no other return values are valid. If an error
+// occurs that is specific to a particular searcher, that searcher will not be
+// present in the searcher map and will have an error entry in the error map.
 //
-// prog, if non-nil, is updated as each repo finishes indexing and is
-// marked ready once every repo has succeeded or failed. It may be
-// shared with the web server so progress can be polled over HTTP
-// while indexes are still building. A nil prog is replaced with a
-// throwaway one so progress is still logged.
-func MakeAll(cfg *config.Config, prog *Progress) (map[string]*Searcher, map[string]error, error) {
+// The Builder is updated as each repo finishes indexing and is marked
+// ready once every repo has succeeded or failed. It may be shared with
+// the web server so progress can be polled over HTTP while indexes are
+// still building.
+func (b *Builder) Build() (map[string]*Searcher, map[string]error, error) {
 	errs := map[string]error{}
 	searchers := map[string]*Searcher{}
 
+	cfg := b.cfg
 	n := len(cfg.Repos)
-	if prog == nil {
-		prog = NewProgress(n)
-	}
-	prog.SetTotal(n)
+	b.setTotal(n)
 
 	refs, err := findExistingRefs(cfg.DbPath)
 	if err != nil {
@@ -318,14 +315,14 @@ func MakeAll(cfg *config.Config, prog *Progress) (map[string]*Searcher, map[stri
 	// Start new searchers for all repos in different go routines while
 	// respecting cfg.MaxConcurrentIndexers.
 	for name, repo := range cfg.Repos {
-		go newSearcherConcurrent(cfg.DbPath, name, repo, refs, lim, prog, resultCh)
+		go newSearcherConcurrent(cfg.DbPath, name, repo, refs, lim, b, resultCh)
 	}
 
 	// Collect the results on resultCh channel for all repos.
 	for i := 0; i < n; i++ {
 		r := <-resultCh
-		prog.Finish(r.name, r.err == nil)
-		snap := prog.Snapshot()
+		b.finish(r.name, r.err == nil)
+		snap := b.Status()
 		if r.err != nil {
 			log.Printf("Failed to index %s (%d/%d, %.1f%%): %v", r.name, snap.Completed, snap.Total, snap.Percent, r.err)
 			errs[r.name] = r.err
@@ -335,7 +332,7 @@ func MakeAll(cfg *config.Config, prog *Progress) (map[string]*Searcher, map[stri
 		searchers[r.name] = r.searcher
 	}
 
-	prog.MarkReady()
+	b.markReady()
 
 	if err := refs.removeUnclaimed(); err != nil {
 		return nil, nil, err
@@ -429,7 +426,6 @@ func newSearcher(
 	if err != nil {
 		return nil, err
 	}
-
 
 	rev, err := wd.PullOrClone(vcsDir, repo.Url)
 	if err != nil {
@@ -531,14 +527,14 @@ func newSearcherConcurrent(
 	repo *config.Repo,
 	refs *foundRefs,
 	lim limiter,
-	prog *Progress,
+	builder *Builder,
 	resultCh chan searcherResult) {
 
 	// acquire a token from the rate limiter
 	lim.Acquire()
 	defer lim.Release()
 
-	prog.Start(name)
+	builder.start(name)
 
 	s, err := newSearcher(dbpath, name, repo, refs, lim)
 	if err != nil {

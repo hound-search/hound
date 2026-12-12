@@ -89,15 +89,15 @@ func runRoot(_ *cobra.Command, flags *rootFlags) error {
 
 	// Shared with the web server so indexing progress can be polled
 	// over HTTP (see web.StatusPath) while indexes are building.
-	prog := searcher.NewProgress(len(cfg.Repos))
+	builder := searcher.MakeAll(&cfg)
 
 	// Start the web server on a background routine.
-	ws := web.Start(&cfg, flags.Addr, flags.Dev, prog)
+	ws := web.Start(&cfg, flags.Addr, flags.Dev, builder)
 
 	// It's not safe to be killed during makeSearchers, so register the
 	// shutdown signal here and defer processing it until we are ready.
 	shutdownCh := registerShutdownSignal()
-	idx, ok, err := makeSearchers(&cfg, prog)
+	idx, ok, err := makeSearchers(&cfg, builder)
 	if err != nil {
 		log.Panic(err)
 	}
@@ -132,7 +132,7 @@ func runRoot(_ *cobra.Command, flags *rootFlags) error {
 	return poop.Chain(ws.ServeWithIndex(idx))
 }
 
-func makeSearchers(cfg *config.Config, prog *searcher.Progress) (map[string]*searcher.Searcher, bool, error) {
+func makeSearchers(cfg *config.Config, builder *searcher.Builder) (map[string]*searcher.Searcher, bool, error) {
 	// Ensure we have a dbpath
 	if _, err := os.Stat(cfg.DbPath); err != nil {
 		if err := os.MkdirAll(cfg.DbPath, os.ModePerm); err != nil {
@@ -140,7 +140,7 @@ func makeSearchers(cfg *config.Config, prog *searcher.Progress) (map[string]*sea
 		}
 	}
 
-	searchers, errs, err := searcher.MakeAll(cfg, prog)
+	searchers, errs, err := builder.Build()
 	if err != nil {
 		return nil, false, err
 	}

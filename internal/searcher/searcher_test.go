@@ -10,10 +10,10 @@ import (
 
 func boolPtr(b bool) *bool { return &b }
 
-// MakeAll should record one completion per repo in the shared
-// Progress (successes and failures alike) and mark it ready when the
-// initial build is over, so the status endpoint can report it.
-func TestMakeAllUpdatesProgress(t *testing.T) {
+// Build should record one completion per repo in the shared Builder
+// (successes and failures alike) and mark it ready when the initial
+// build is over, so the status endpoint can report it.
+func TestBuildUpdatesProgress(t *testing.T) {
 	dbpath := t.TempDir()
 
 	// The local VCS driver clones by creating a symlink. Windows only
@@ -51,8 +51,8 @@ func TestMakeAllUpdatesProgress(t *testing.T) {
 		},
 	}
 
-	prog := NewProgress(0)
-	searchers, errs, err := MakeAll(cfg, prog)
+	builder := MakeAll(cfg)
+	searchers, errs, err := builder.Build()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,9 +74,9 @@ func TestMakeAllUpdatesProgress(t *testing.T) {
 		t.Fatalf("errs = %v, want only the broken repo to fail", errs)
 	}
 
-	snap := prog.Snapshot()
+	snap := builder.Status()
 	if !snap.Ready {
-		t.Fatal("progress should be ready after MakeAll returns")
+		t.Fatal("progress should be ready after Build returns")
 	}
 	if snap.Total != 3 || snap.Indexed != 2 || snap.Failed != 1 || snap.Completed != 3 || snap.Remaining != 0 {
 		t.Fatalf("unexpected snapshot: %+v", snap)
@@ -85,6 +85,6 @@ func TestMakeAllUpdatesProgress(t *testing.T) {
 		t.Fatalf("percent = %v, want 100", snap.Percent)
 	}
 	if len(snap.InProgress) != 0 {
-		t.Fatalf("in-progress should be empty after MakeAll, got %v", snap.InProgress)
+		t.Fatalf("in-progress should be empty after Build, got %v", snap.InProgress)
 	}
 }

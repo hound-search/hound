@@ -11,10 +11,10 @@ import (
 	"github.com/hound-search/hound/internal/searcher"
 )
 
-func newTestServer(prog *searcher.Progress) *Server {
+func newTestServer(status func() *searcher.Status) *Server {
 	return &Server{
-		cfg:  &config.Config{HealthCheckURI: "/healthz"},
-		prog: prog,
+		cfg:    &config.Config{HealthCheckURI: "/healthz"},
+		status: status,
 	}
 }
 
@@ -30,10 +30,16 @@ func get(t *testing.T, s *Server, path string) *httptest.ResponseRecorder {
 // answer (with ready=false) and everything else must say when Hound
 // will be ready, instead of a bare 503.
 func TestStatusWhileIndexing(t *testing.T) {
-	prog := searcher.NewProgress(4)
-	prog.Start("repo-in-flight")
-	prog.Finish("repo-done", true)
-	s := newTestServer(prog)
+	s := newTestServer(func() *searcher.Status {
+		return &searcher.Status{
+			Total:      4,
+			Indexed:    1,
+			Completed:  1,
+			Remaining:  3,
+			Percent:    25,
+			InProgress: []string{"repo-in-flight"},
+		}
+	})
 
 	rec := get(t, s, StatusPath)
 	if rec.Code != http.StatusOK {
@@ -43,7 +49,7 @@ func TestStatusWhileIndexing(t *testing.T) {
 		t.Fatalf("content-type = %q, want JSON", ct)
 	}
 
-	var snap searcher.Snapshot
+	var snap searcher.Status
 	if err := json.Unmarshal(rec.Body.Bytes(), &snap); err != nil {
 		t.Fatal(err)
 	}
@@ -65,13 +71,18 @@ func TestStatusWhileIndexing(t *testing.T) {
 }
 
 func TestStatusAfterReady(t *testing.T) {
-	prog := searcher.NewProgress(1)
-	prog.Finish("only", true)
-	prog.MarkReady()
-	s := newTestServer(prog)
+	s := newTestServer(func() *searcher.Status {
+		return &searcher.Status{
+			Ready:     true,
+			Total:     1,
+			Indexed:   1,
+			Completed: 1,
+			Percent:   100,
+		}
+	})
 
 	rec := get(t, s, StatusPath)
-	var snap searcher.Snapshot
+	var snap searcher.Status
 	if err := json.Unmarshal(rec.Body.Bytes(), &snap); err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +98,7 @@ func TestStatusWithNilProgress(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status code = %d, want 200 even without progress", rec.Code)
 	}
-	var snap searcher.Snapshot
+	var snap searcher.Status
 	if err := json.Unmarshal(rec.Body.Bytes(), &snap); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +113,7 @@ func TestStatusWithNilProgress(t *testing.T) {
 }
 
 func TestHealthCheckUnaffected(t *testing.T) {
-	s := newTestServer(searcher.NewProgress(2))
+	s := newTestServer(nil)
 	rec := get(t, s, "/healthz")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("healthz code = %d, want 200", rec.Code)
