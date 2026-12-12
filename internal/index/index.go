@@ -2,6 +2,7 @@ package index
 
 import (
 	"compress/gzip"
+	"context"
 	"encoding/gob"
 	"encoding/json"
 	"io"
@@ -144,10 +145,18 @@ func GetRegexpPattern(pat string, ignoreCase bool) string {
 }
 
 func (n *Index) Search(pat string, opt *SearchOptions) (*SearchResponse, error) {
+	return n.SearchContext(context.Background(), pat, opt)
+}
+
+// SearchContext searches the index and checks for cancellation during the scan.
+func (n *Index) SearchContext(ctx context.Context, pat string, opt *SearchOptions) (*SearchResponse, error) {
 	startedAt := time.Now()
 
 	n.lck.RLock()
 	defer n.lck.RUnlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	patForRe := pat
 	if opt.LiteralSearch {
@@ -186,6 +195,9 @@ func (n *Index) Search(pat string, opt *SearchOptions) (*SearchResponse, error) 
 
 	files := n.idx.PostingQuery(index.RegexpQuery(re.Syntax))
 	for _, file := range files {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		var matches []*Match
 		name := n.idx.Name(file)
 		hasMatch := false
@@ -208,6 +220,9 @@ func (n *Index) Search(pat string, opt *SearchOptions) (*SearchResponse, error) 
 		filesOpened++
 		if err := g.grep2File(filepath.Join(n.Ref.dir, "raw", name), re, int(opt.LinesOfContext),
 			func(line []byte, lineno int, before [][]byte, after [][]byte) (bool, error) {
+				if err := ctx.Err(); err != nil {
+					return false, err
+				}
 				hasMatch = true
 				if filesFound < opt.Offset || (opt.Limit > 0 && filesCollected >= opt.Limit) {
 					return false, nil
@@ -246,6 +261,9 @@ func (n *Index) Search(pat string, opt *SearchOptions) (*SearchResponse, error) 
 		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	return &SearchResponse{
 		Matches:        results,
 		FilesWithMatch: filesFound,

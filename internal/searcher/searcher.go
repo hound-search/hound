@@ -1,6 +1,7 @@
 package searcher
 
 import (
+	"context"
 	"crypto/sha1"
 	"encoding/hex"
 	"fmt"
@@ -128,9 +129,14 @@ func (s *Searcher) swapIndexes(idx *index.Index) error {
 //
 // TODO(knorton): pat should really just be a part of SearchOptions
 func (s *Searcher) Search(pat string, opt *index.SearchOptions) (*index.SearchResponse, error) {
+	return s.SearchContext(context.Background(), pat, opt)
+}
+
+// SearchContext searches the current index and checks for cancellation during the scan.
+func (s *Searcher) SearchContext(ctx context.Context, pat string, opt *index.SearchOptions) (*index.SearchResponse, error) {
 	s.lck.RLock()
 	defer s.lck.RUnlock()
-	return s.idx.Search(pat, opt)
+	return s.idx.SearchContext(ctx, pat, opt)
 }
 
 // Get the excluded files as a JSON string. This is only used for returning

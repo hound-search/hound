@@ -9,6 +9,7 @@ option go_package = "github.com/hound-search/hound";
 service HoundService {
   rpc GetRepos(GetReposRequest) returns (GetReposResponse);
   rpc GetExclusions(GetExclusionsRequest) returns (GetExclusionsResponse);
+  rpc Search(SearchRequest) returns (SearchResponse);
 }
 
 message GetReposRequest {}
@@ -44,4 +45,59 @@ message Repo {
 message UrlPattern {
   string base_url = 1;
   string anchor = 2;
+}
+
+message SearchRequest {
+  // A regular expression, or a literal string when literal_search is true.
+  string query = 1;
+  // Omit to search all indexed repositories.
+  repeated string repos = 2;
+  bool ignore_case = 3;
+  bool literal_search = 4;
+  string file_regexp = 5;
+  string exclude_file_regexp = 6;
+  // Defaults to 2. An explicit zero disables context. Maximum 20.
+  optional uint32 lines_of_context = 7;
+  // Number of matching files to skip per repository.
+  int32 file_offset = 8;
+  // Maximum matching files to return per repository. Zero leaves it uncapped.
+  int32 file_limit = 9;
+  // Maximum matching lines per repository. Omit to use the server default.
+  // Use -1 for no cap, or a positive value up to 100000.
+  optional int32 max_results = 10;
+  bool include_stats = 11;
+}
+
+message SearchResponse {
+  // Repositories with matches, ordered by name.
+  repeated RepoSearchResult results = 1;
+  SearchStats stats = 2;
+}
+
+message RepoSearchResult {
+  string repo = 1;
+  string revision = 2;
+  repeated FileMatch files = 3;
+  // Matching files found by the search, including those outside the file page.
+  // The matching line cap can stop the search before all files are examined.
+  uint32 files_with_match = 4;
+}
+
+message FileMatch {
+  string filename = 1;
+  bool auto_generated = 2;
+  repeated LineMatch matches = 3;
+}
+
+message LineMatch {
+  // One-based line number.
+  uint32 line_number = 1;
+  string line = 2;
+  repeated string before = 3;
+  repeated string after = 4;
+}
+
+message SearchStats {
+  uint64 files_opened = 1;
+  google.protobuf.Duration duration = 2;
 }
