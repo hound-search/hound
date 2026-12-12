@@ -204,7 +204,7 @@ func (s *Searcher) begin() {
 // concurrent indexer goroutines, so access to rng must be serialized.
 func nextIndexDir(dbpath string) string {
 	rng.Lock()
-	r := uint64(rng.Rand.Uint32())<<32 | uint64(rng.Rand.Uint32())
+	r := uint64(rng.Uint32())<<32 | uint64(rng.Uint32())
 	rng.Unlock()
 	return filepath.Join(dbpath, fmt.Sprintf("idx-%08x", r))
 }
