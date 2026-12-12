@@ -3,7 +3,6 @@ syntax = "proto3";
 package hound;
 
 import "google/protobuf/duration.proto";
-import "google/protobuf/wrappers.proto";
 
 option go_package = "github.com/hound-search/hound";
 
@@ -24,8 +23,8 @@ message Repo {
   string vcs = 5;
   UrlPattern url_pattern = 6;
   bool exclude_dot_files = 7;
-  google.protobuf.BoolValue poll_updates_enabled = 8;
-  google.protobuf.BoolValue push_updates_enabled = 9;
+  bool poll_updates_enabled = 8;
+  bool push_updates_enabled = 9;
   repeated string auto_generated_files = 10;
 }
 
