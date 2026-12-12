@@ -7,6 +7,9 @@ import (
 	"net/http"
 	"sync"
 
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
+	"github.com/hound-search/hound/houndconnect"
 	"github.com/hound-search/hound/internal/api"
 	"github.com/hound-search/hound/internal/config"
 	"github.com/hound-search/hound/internal/searcher"
@@ -110,8 +113,14 @@ func (s *Server) ServeWithIndex(idx map[string]*searcher.Searcher) error {
 	}
 
 	m := http.NewServeMux()
+
 	m.Handle("/", h)
+
 	api.Setup(m, idx, s.cfg.ResultLimit)
+
+	rpc := connect.NewServer()
+	houndconnect.RegisterHoundServiceHandler(rpc, &service{idx: idx})
+	connecthttp.Mount(m, rpc)
 
 	s.serveWith(m)
 
