@@ -200,9 +200,12 @@ func (s *Searcher) begin() {
 }
 
 // Generate a new index directory in the dbpath. The names are based
-// on pseudo-randomness with a time-based seed.
+// on pseudo-randomness with a time-based seed. It is called from the
+// concurrent indexer goroutines, so access to rng must be serialized.
 func nextIndexDir(dbpath string) string {
-	r := uint64(rng.Uint32())<<32 | uint64(rng.Uint32())
+	rng.Lock()
+	r := uint64(rng.Rand.Uint32())<<32 | uint64(rng.Rand.Uint32())
+	rng.Unlock()
 	return filepath.Join(dbpath, fmt.Sprintf("idx-%08x", r))
 }
 
@@ -272,11 +275,12 @@ func vcsDirFor(repo *config.Repo) string {
 	return fmt.Sprintf("vcs-%s", hashFor(repo.Url))
 }
 
-var rng *rand.Rand
-
-func init() {
-	rng = rand.New(rand.NewSource(time.Now().UnixNano()))
-}
+// rng is shared by the concurrent indexer goroutines, so it is
+// guarded by the embedded mutex.
+var rng = struct {
+	sync.Mutex
+	*rand.Rand
+}{Rand: rand.New(rand.NewSource(time.Now().UnixNano()))}
 
 // Make a searcher for each repo in the Config. This function kind of has a notion
 // of partial errors. First, if the error returned is non-nil then a fatal error has

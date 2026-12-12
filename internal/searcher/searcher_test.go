@@ -16,6 +16,13 @@ func boolPtr(b bool) *bool { return &b }
 func TestMakeAllUpdatesProgress(t *testing.T) {
 	dbpath := t.TempDir()
 
+	// The local VCS driver clones by creating a symlink. Windows only
+	// allows that with SeCreateSymbolicLinkPrivilege (an elevated
+	// process or Developer Mode), so skip where it is unavailable.
+	if err := os.Symlink(dbpath, filepath.Join(dbpath, "symlink-probe")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
 	makeSrc := func(name string) string {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("hello world\n"), 0o644); err != nil {
@@ -49,6 +56,17 @@ func TestMakeAllUpdatesProgress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Stop the searchers and close their indexes before the TempDir
+	// cleanup runs: on Windows open memory-mapped files cannot be
+	// removed.
+	t.Cleanup(func() {
+		for name, s := range searchers {
+			s.Wait()
+			if err := s.idx.Close(); err != nil {
+				t.Errorf("closing index for %s: %v", name, err)
+			}
+		}
+	})
 	if len(searchers) != 2 {
 		t.Fatalf("searchers = %d, want 2 (errs: %v)", len(searchers), errs)
 	}
