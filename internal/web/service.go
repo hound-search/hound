@@ -2,13 +2,17 @@ package web
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/hound-search/hound"
 	"github.com/hound-search/hound/houndconnect"
 	"github.com/hound-search/hound/internal/config"
+	"github.com/hound-search/hound/internal/index"
 	"github.com/hound-search/hound/internal/searcher"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
@@ -28,6 +32,47 @@ func (s *service) GetRepos(
 		repos = append(repos, repoToProto(name, s.idx[name].Repo))
 	}
 	return &hound.GetReposResponse{Repos: repos}, nil
+}
+
+func (s *service) GetExclusions(
+	_ context.Context,
+	req *hound.GetExclusionsRequest,
+) (*hound.GetExclusionsResponse, error) {
+	repo := req.GetRepo()
+	if repo == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "repo is required")
+	}
+
+	sch, ok := s.idx[repo]
+	if !ok {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Sprintf("repo %q not found", repo))
+	}
+
+	data, err := sch.ReadExcludedFiles()
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, "could not read repository exclusions")
+	}
+
+	var files []index.ExcludedFile
+	if err := json.Unmarshal(data, &files); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, "could not decode repository exclusions")
+	}
+
+	exclusions := make([]*hound.Exclusion, 0, len(files))
+	for _, file := range files {
+		exclusions = append(exclusions, excludedFileToRepo(&file))
+	}
+
+	return &hound.GetExclusionsResponse{
+		Exclusions: exclusions,
+	}, nil
+}
+
+func excludedFileToRepo(file *index.ExcludedFile) *hound.Exclusion {
+	return &hound.Exclusion{
+		Filename: file.Filename,
+		Reason:   file.Reason,
+	}
 }
 
 func repoToProto(name string, r *config.Repo) *hound.Repo {
