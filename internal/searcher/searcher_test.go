@@ -8,8 +8,6 @@ import (
 	"github.com/hound-search/hound/internal/config"
 )
 
-func boolPtr(b bool) *bool { return &b }
-
 // Build should record one completion per repo in the shared Builder
 // (successes and failures alike) and mark it ready when the initial
 // build is over, so the status endpoint can report it.
@@ -35,8 +33,8 @@ func TestBuildUpdatesProgress(t *testing.T) {
 		return &config.Repo{
 			Url:               url,
 			Vcs:               "local",
-			EnablePollUpdates: boolPtr(false),
-			EnablePushUpdates: boolPtr(false),
+			EnablePollUpdates: new(false),
+			EnablePushUpdates: new(false),
 		}
 	}
 

@@ -15,7 +15,7 @@ ASSETS := internal/ui/dist_v1/.build \
 
 ALL: bin/hound bin/houndd
 
-.PHONY: all ui proto dev test lint clean
+.PHONY: all ui proto dev test lint clean validate
 
 ui: $(ASSETS)
 
@@ -58,6 +58,8 @@ test: $(BE_PROTOS) $(ASSETS)
 lint: $(BE_PROTOS) $(ASSETS)
 	go tool golangci-lint run ./...
 	cd ui && npm run lint
+
+validate: test lint
 
 clean:
 	rm -rf bin internal/ui/dist_v1 internal/ui/dist_v2

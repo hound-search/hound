@@ -182,8 +182,7 @@ func mergeVCSConfigs(cfg *Config) error {
 			return err
 		}
 
-		repoMessage := SecretMessage(repoBytes)
-		repo.VcsConfigMessage = &repoMessage
+		repo.VcsConfigMessage = new(SecretMessage(repoBytes))
 	}
 
 	return nil
