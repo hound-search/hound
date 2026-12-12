@@ -30,6 +30,29 @@ export function ExpandVars(template, values) {
     return template;
 };
 
+// Normalize a repos filter from URL params (a comma-separated string) or
+// from component state (an array) into a list of repo names. An empty
+// filter and "*" both mean "search all repos", i.e. no filter.
+export function ReposFromParam(repos) {
+    if (!repos) {
+        return [];
+    }
+    var list = Array.isArray(repos) ? repos : repos.split(",");
+    return list.filter(function (repo) {
+        return repo && repo !== "*";
+    });
+}
+
+export function SelectedValues(options) {
+    var values = [];
+    for (var i = 0; i < options.length; i++) {
+        if (options[i].selected) {
+            values.push(options[i].value);
+        }
+    }
+    return values;
+}
+
 export function UrlParts(repo, path, line, rev) {
     var url = repo.url.replace(/\.git$/, ''),
         pattern = repo['url-pattern'],

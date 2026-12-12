@@ -1,6 +1,7 @@
 package searcher
 
 import (
+	"context"
 	"crypto/sha1"
 	"encoding/hex"
 	"fmt"
@@ -128,20 +129,31 @@ func (s *Searcher) swapIndexes(idx *index.Index) error {
 //
 // TODO(knorton): pat should really just be a part of SearchOptions
 func (s *Searcher) Search(pat string, opt *index.SearchOptions) (*index.SearchResponse, error) {
+	return s.SearchContext(context.Background(), pat, opt)
+}
+
+// SearchContext searches the current index and checks for cancellation during the scan.
+func (s *Searcher) SearchContext(ctx context.Context, pat string, opt *index.SearchOptions) (*index.SearchResponse, error) {
 	s.lck.RLock()
 	defer s.lck.RUnlock()
-	return s.idx.Search(pat, opt)
+	return s.idx.SearchContext(ctx, pat, opt)
 }
 
 // Get the excluded files as a JSON string. This is only used for returning
 // the data directly to clients (thus JSON).
 func (s *Searcher) GetExcludedFiles() string {
-	path := filepath.Join(s.idx.GetDir(), "excluded_files.json")
-	dat, err := os.ReadFile(path)
+	dat, err := s.ReadExcludedFiles()
 	if err != nil {
 		log.Printf("Couldn't read excluded_files.json %v\n", err)
 	}
 	return string(dat)
+}
+
+// ReadExcludedFiles reads the exclusions recorded for the active index.
+func (s *Searcher) ReadExcludedFiles() ([]byte, error) {
+	s.lck.RLock()
+	defer s.lck.RUnlock()
+	return os.ReadFile(filepath.Join(s.idx.GetDir(), "excluded_files.json"))
 }
 
 // Triggers an immediate poll of the repository.
@@ -172,6 +184,13 @@ func (s *Searcher) Stop() {
 // Blocks until the searcher's associated goroutine is stopped.
 func (s *Searcher) Wait() {
 	<-s.doneCh
+}
+
+// Close releases the active index. Call it after updates and requests have stopped.
+func (s *Searcher) Close() error {
+	s.lck.Lock()
+	defer s.lck.Unlock()
+	return s.idx.Close()
 }
 
 func (s *Searcher) completeShutdown() {

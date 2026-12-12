@@ -1,4 +1,4 @@
-import { EscapeRegExp, ExpandVars, ToJSRegExp, UrlToRepo, UrlParts } from "./common";
+import { EscapeRegExp, ExpandVars, ReposFromParam, SelectedValues, ToJSRegExp, UrlToRepo, UrlParts } from "./common";
 
 describe("EscapeRegExp", () => {
     const testRegs = [
@@ -74,6 +74,53 @@ describe("ExpandVars", () => {
             "Get the {expletive} out of my stamp collection"
         );
         expect(ExpandVars(template, {})).toBe(template);
+    });
+});
+
+describe("ReposFromParam", () => {
+    test("keeps a single repo filter from a direct link or a reloaded URL", () => {
+        expect(ReposFromParam("my-repo")).toEqual(["my-repo"]);
+    });
+
+    test("keeps a comma-separated repo filter", () => {
+        expect(ReposFromParam("repo-a,repo-b")).toEqual(["repo-a", "repo-b"]);
+    });
+
+    test("treats an empty filter as no filter", () => {
+        expect(ReposFromParam("")).toEqual([]);
+        expect(ReposFromParam(undefined)).toEqual([]);
+        expect(ReposFromParam(null)).toEqual([]);
+    });
+
+    test('treats "*" (search all repos) as no filter', () => {
+        expect(ReposFromParam("*")).toEqual([]);
+        expect(ReposFromParam(["*"])).toEqual([]);
+    });
+
+    test("accepts a list of repos from component state", () => {
+        expect(ReposFromParam(["my-repo"])).toEqual(["my-repo"]);
+        expect(ReposFromParam([])).toEqual([]);
+        expect(ReposFromParam(["repo-a", ""])).toEqual(["repo-a"]);
+    });
+});
+
+describe("SelectedValues", () => {
+    test("returns the values of the selected options", () => {
+        const options = [
+            { value: "repo-a", selected: false },
+            { value: "my-repo", selected: true },
+            { value: "repo-b", selected: true },
+        ];
+        expect(SelectedValues(options)).toEqual(["my-repo", "repo-b"]);
+    });
+
+    test("returns an empty list when nothing is selected", () => {
+        const options = [
+            { value: "repo-a", selected: false },
+            { value: "repo-b", selected: false },
+        ];
+        expect(SelectedValues(options)).toEqual([]);
+        expect(SelectedValues([])).toEqual([]);
     });
 });
 

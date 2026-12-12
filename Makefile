@@ -1,5 +1,3 @@
-GOLANGCI_LINT_VERSION := v2.15.0
-
 BE_PROTOS := \
 	hound.pb.go \
 	houndconnect/hound.connect.go
@@ -17,7 +15,7 @@ ASSETS := internal/ui/dist_v1/.build \
 
 ALL: bin/hound bin/houndd
 
-.PHONY: all ui proto check-ui dev test lint clean
+.PHONY: all ui proto check-ui dev test lint clean validate
 
 ui: $(ASSETS)
 
@@ -60,12 +58,11 @@ test: $(BE_PROTOS) $(ASSETS)
 	go test -race ./...
 	npm test
 
-lint: $(BE_PROTOS) bin/golangci-lint $(ASSETS)
-	bin/golangci-lint run ./...
+lint: $(BE_PROTOS) $(ASSETS)
+	go tool golangci-lint run ./...
 	cd ui && npm run lint
 
-bin/golangci-lint: Makefile
-	GOBIN="$(CURDIR)/bin" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+validate: test lint
 
 clean:
 	rm -rf bin internal/ui/dist_v1 internal/ui/dist_v2
