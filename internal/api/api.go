@@ -234,7 +234,18 @@ func Setup(m *http.ServeMux, idx map[string]*searcher.Searcher, defaultMaxResult
 
 	m.HandleFunc("/api/v1/excludes", func(w http.ResponseWriter, r *http.Request) {
 		repo := r.FormValue("repo")
-		res := idx[repo].GetExcludedFiles()
+		if repo == "" {
+			writeError(w, errors.New("missing repo parameter"), http.StatusBadRequest)
+			return
+		}
+
+		srch := idx[repo]
+		if srch == nil {
+			writeError(w, fmt.Errorf("no such repository: %s", repo), http.StatusNotFound)
+			return
+		}
+
+		res := srch.GetExcludedFiles()
 		w.Header().Set("Content-Type", "application/json;charset=utf-8")
 		w.Header().Set("Access-Control-Allow", "*")
 		_, _ = fmt.Fprint(w, res)
