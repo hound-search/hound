@@ -8,11 +8,24 @@ option go_package = "github.com/hound-search/hound";
 
 service HoundService {
   rpc GetRepos(GetReposRequest) returns (GetReposResponse);
+  rpc GetExclusions(GetExclusionsRequest) returns (GetExclusionsResponse);
 }
 
 message GetReposRequest {}
 message GetReposResponse {
   repeated Repo repos = 1;
+}
+
+message GetExclusionsRequest {
+  string repo = 1;
+}
+message GetExclusionsResponse {
+  repeated Exclusion exclusions = 1;
+}
+
+message Exclusion {
+  string filename = 1;
+  string reason = 2;
 }
 
 message Repo {

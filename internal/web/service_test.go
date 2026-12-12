@@ -1,12 +1,17 @@
 package web
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/hound-search/hound"
 	"github.com/hound-search/hound/houndconnect"
 	"github.com/hound-search/hound/internal/config"
@@ -90,5 +95,124 @@ func TestGetReposEmptyIndex(t *testing.T) {
 	}
 	if !proto.Equal(got, &hound.GetReposResponse{}) {
 		t.Errorf("GetRepos = %v, want empty response", got)
+	}
+}
+
+func TestGetExclusions(t *testing.T) {
+	db := t.TempDir()
+	// The local VCS driver clones by creating a directory symlink.
+	if err := os.Symlink(db, filepath.Join(db, "symlink-probe")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	idx := make(map[string]*searcher.Searcher)
+	disabled := false
+	for _, name := range []string{"with-exclusions", "empty"} {
+		src := t.TempDir()
+		files := map[string]string{"included.txt": "searchable text\n"}
+		if name == "with-exclusions" {
+			files[".hidden"] = "hidden text\n"
+			files["binary.dat"] = "\xff\xfe"
+		}
+		for filename, content := range files {
+			if err := os.WriteFile(filepath.Join(src, filename), []byte(content), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		repo, err := searcher.New(db, name, &config.Repo{
+			Url:               "file://" + src,
+			Vcs:               "local",
+			ExcludeDotFiles:   true,
+			EnablePollUpdates: &disabled,
+			EnablePushUpdates: &disabled,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			repo.Wait()
+			if err := repo.Close(); err != nil {
+				t.Errorf("closing index for %s: %v", name, err)
+			}
+		})
+		idx[name] = repo
+	}
+
+	s := newTestServer(nil)
+	s.ch = make(chan error, 1)
+	s.ch <- nil
+	if err := s.ServeWithIndex(idx); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name       string
+		repo       string
+		wantStatus int
+		wantCode   string
+		want       *hound.GetExclusionsResponse
+	}{
+		{
+			name:       "multiple exclusions",
+			repo:       "with-exclusions",
+			wantStatus: http.StatusOK,
+			want: &hound.GetExclusionsResponse{Exclusions: []*hound.Exclusion{
+				{Filename: ".hidden", Reason: "Dot files are excluded."},
+				{Filename: "binary.dat", Reason: "Not a text file."},
+			}},
+		},
+		{
+			name:       "no exclusions",
+			repo:       "empty",
+			wantStatus: http.StatusOK,
+			want:       &hound.GetExclusionsResponse{},
+		},
+		{
+			name:       "missing repository argument",
+			wantStatus: http.StatusBadRequest,
+			wantCode:   connect.CodeInvalidArgument.String(),
+		},
+		{
+			name:       "unknown repository",
+			repo:       "unknown",
+			wantStatus: http.StatusNotFound,
+			wantCode:   connect.CodeNotFound.String(),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body, err := protojson.Marshal(&hound.GetExclusionsRequest{Repo: tt.repo})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodPost, houndconnect.HoundServiceGetExclusionsProcedure, bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Connect-Protocol-Version", "1")
+			rec := httptest.NewRecorder()
+			s.ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d; body: %s", rec.Code, tt.wantStatus, rec.Body)
+			}
+			if tt.wantCode != "" {
+				var got struct {
+					Code string `json:"code"`
+				}
+				if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+					t.Fatal(err)
+				}
+				if got.Code != tt.wantCode {
+					t.Errorf("error code = %q, want %q", got.Code, tt.wantCode)
+				}
+				return
+			}
+			got := new(hound.GetExclusionsResponse)
+			if err := protojson.Unmarshal(rec.Body.Bytes(), got); err != nil {
+				t.Fatal(err)
+			}
+			if !proto.Equal(got, tt.want) {
+				t.Errorf("GetExclusions = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
