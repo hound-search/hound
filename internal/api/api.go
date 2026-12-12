@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -101,6 +103,23 @@ func parseAsBool(v string) bool {
 	return v == "true" || v == "1" || v == "fosho"
 }
 
+// wildcardPattern builds a regular expression for a repo filter in which "*"
+// matches any sequence of characters, including path separators. This lets a
+// filter such as "project/subproject/*" select all repos in that subgroup and
+// any of its nested subgroups.
+func wildcardPattern(pattern string) *regexp.Regexp {
+	parts := strings.Split(pattern, "*")
+	var b strings.Builder
+	b.WriteString("^")
+	b.WriteString(regexp.QuoteMeta(parts[0]))
+	for _, part := range parts[1:] {
+		b.WriteString(".*")
+		b.WriteString(regexp.QuoteMeta(part))
+	}
+	b.WriteString("$")
+	return regexp.MustCompile(b.String())
+}
+
 func parseAsRepoList(v string, idx map[string]*searcher.Searcher) []string {
 	v = strings.TrimSpace(v)
 	var repos []string
@@ -111,11 +130,39 @@ func parseAsRepoList(v string, idx map[string]*searcher.Searcher) []string {
 		return repos
 	}
 
-	for _, repo := range strings.Split(v, ",") {
-		if idx[repo] == nil {
+	seen := make(map[string]bool)
+	add := func(repo string) {
+		if !seen[repo] {
+			seen[repo] = true
+			repos = append(repos, repo)
+		}
+	}
+
+	for _, token := range strings.Split(v, ",") {
+		token = strings.TrimSpace(token)
+		if token == "" {
 			continue
 		}
-		repos = append(repos, repo)
+
+		if !strings.Contains(token, "*") {
+			if idx[token] != nil {
+				add(token)
+			}
+			continue
+		}
+
+		re := wildcardPattern(token)
+		var matches []string
+		for repo, srch := range idx {
+			if re.MatchString(repo) ||
+				(srch != nil && srch.Repo != nil && re.MatchString(srch.Repo.Url)) {
+				matches = append(matches, repo)
+			}
+		}
+		sort.Strings(matches)
+		for _, repo := range matches {
+			add(repo)
+		}
 	}
 	return repos
 }

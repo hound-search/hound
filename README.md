@@ -163,6 +163,16 @@ $ curl http://localhost:6080/api/v1/status
 
 `ready` flips to `true` once every repository has either been indexed or failed, which is also when Hound starts answering searches. `eta-seconds` is a rough estimate of the remaining time at the current completion rate and is omitted until the first repository finishes. Counting `idx-*`/`vcs-*` directories under the data path is not a reliable progress measure: there is one of each per repository, plus leftovers from previous runs.
 
+## Filtering by Subgroup
+
+Name repos after their GitLab path (for example, `project/subproject/repo2`) to search a whole subgroup with a wildcard in the `repos` parameter:
+
+```
+/?q=my-query&repos=project/subproject/*
+```
+
+This searches every repo under `project/subproject/`, including nested subgroups, but excludes repos such as `project/repo1`. Wildcards can appear anywhere in the filter and can be mixed with exact names using commas. `repos=*` still means all repos. Filters can also be written against repo URLs, for example `repos=https://gitlab.com/project/subproject/*`.
+
 ## Editor Integration
 
 Currently the following editors have plugins that support Hound:
