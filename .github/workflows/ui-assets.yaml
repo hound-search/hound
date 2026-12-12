@@ -1,0 +1,29 @@
+name: UI assets
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/ui-assets.yaml"
+      - "Makefile"
+      - "internal/ui/**"
+      - "misc/check-ui-assets.sh"
+      - "package.json"
+      - "package-lock.json"
+      - "ui/**"
+      - "webpack.config.js"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check generated UI assets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+      - run: make check-ui
