@@ -200,10 +200,19 @@ func (s *Searcher) begin() {
 }
 
 // Generate a new index directory in the dbpath. The names are based
-// on pseudo-randomness with a time-based seed.
-func nextIndexDir(dbpath string) string {
-	r := uint64(rng.Uint32())<<32 | uint64(rng.Uint32())
-	return filepath.Join(dbpath, fmt.Sprintf("idx-%08x", r))
+// on pseudo-randomness with a time-based seed. It is called from the
+// concurrent indexer goroutines, so access to rng must be serialized.
+var nextIndexDir = newIndexDirSeq()
+
+func newIndexDirSeq() func(string) string {
+	var lck sync.Mutex
+	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
+	return func(dbpath string) string {
+		lck.Lock()
+		defer lck.Unlock()
+		r := uint64(rng.Uint32())<<32 | uint64(rng.Uint32())
+		return filepath.Join(dbpath, fmt.Sprintf("idx-%08x", r))
+	}
 }
 
 // Read the refs associated with each of the index dirs
@@ -263,7 +272,7 @@ func reportOnMemory() {
 // Utility function for producing a hex encoded sha1 hash for a string.
 func hashFor(name string) string {
 	h := sha1.New()
-	h.Write([]byte(name))  //nolint
+	h.Write([]byte(name)) //nolint
 	return hex.EncodeToString(h.Sum(nil))
 }
 
@@ -272,20 +281,23 @@ func vcsDirFor(repo *config.Repo) string {
 	return fmt.Sprintf("vcs-%s", hashFor(repo.Url))
 }
 
-var rng *rand.Rand
-
-func init() {
-	rng = rand.New(rand.NewSource(time.Now().UnixNano()))
-}
-
-// Make a searcher for each repo in the Config. This function kind of has a notion
-// of partial errors. First, if the error returned is non-nil then a fatal error has
-// occurred and no other return values are valid. If an error occurs that is specific
-// to a particular searcher, that searcher will not be present in the searcher map and
-// will have an error entry in the error map.
-func MakeAll(cfg *config.Config) (map[string]*Searcher, map[string]error, error) {
+// Build makes a searcher for each repo in the Config. This function kind of has
+// a notion of partial errors. First, if the error returned is non-nil then a
+// fatal error has occurred and no other return values are valid. If an error
+// occurs that is specific to a particular searcher, that searcher will not be
+// present in the searcher map and will have an error entry in the error map.
+//
+// The Builder is updated as each repo finishes indexing and is marked
+// ready once every repo has succeeded or failed. It may be shared with
+// the web server so progress can be polled over HTTP while indexes are
+// still building.
+func (b *Builder) Build() (map[string]*Searcher, map[string]error, error) {
 	errs := map[string]error{}
 	searchers := map[string]*Searcher{}
+
+	cfg := b.cfg
+	n := len(cfg.Repos)
+	b.setTotal(n)
 
 	refs, err := findExistingRefs(cfg.DbPath)
 	if err != nil {
@@ -294,26 +306,32 @@ func MakeAll(cfg *config.Config) (map[string]*Searcher, map[string]error, error)
 
 	lim := makeLimiter(cfg.MaxConcurrentIndexers)
 
-	n := len(cfg.Repos)
 	// Channel to receive the results from newSearcherConcurrent function.
 	resultCh := make(chan searcherResult, n)
+
+	log.Printf("Building indexes for %d repositories...", n)
 
 	// Start new searchers for all repos in different go routines while
 	// respecting cfg.MaxConcurrentIndexers.
 	for name, repo := range cfg.Repos {
-		go newSearcherConcurrent(cfg.DbPath, name, repo, refs, lim, resultCh)
+		go newSearcherConcurrent(cfg.DbPath, name, repo, refs, lim, b, resultCh)
 	}
 
 	// Collect the results on resultCh channel for all repos.
 	for i := 0; i < n; i++ {
 		r := <-resultCh
+		b.finish(r.name, r.err == nil)
+		snap := b.Status()
 		if r.err != nil {
-			log.Print(r.err)
+			log.Printf("Failed to index %s (%d/%d, %.1f%%): %v", r.name, snap.Completed, snap.Total, snap.Percent, r.err)
 			errs[r.name] = r.err
 			continue
 		}
+		log.Printf("Indexed %s (%d/%d, %.1f%%)", r.name, snap.Completed, snap.Total, snap.Percent)
 		searchers[r.name] = r.searcher
 	}
+
+	b.markReady()
 
 	if err := refs.removeUnclaimed(); err != nil {
 		return nil, nil, err
@@ -407,7 +425,6 @@ func newSearcher(
 	if err != nil {
 		return nil, err
 	}
-
 
 	rev, err := wd.PullOrClone(vcsDir, repo.Url)
 	if err != nil {
@@ -509,11 +526,14 @@ func newSearcherConcurrent(
 	repo *config.Repo,
 	refs *foundRefs,
 	lim limiter,
+	builder *Builder,
 	resultCh chan searcherResult) {
 
 	// acquire a token from the rate limiter
 	lim.Acquire()
 	defer lim.Release()
+
+	builder.start(name)
 
 	s, err := newSearcher(dbpath, name, repo, refs, lim)
 	if err != nil {
