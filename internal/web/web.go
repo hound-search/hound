@@ -119,7 +119,9 @@ func (s *Server) ServeWithIndex(idx map[string]*searcher.Searcher) error {
 	api.Setup(m, idx, s.cfg.ResultLimit)
 
 	rpc := connect.NewServer()
-	houndconnect.RegisterHoundServiceHandler(rpc, &service{idx: idx})
+	houndconnect.RegisterHoundServiceHandler(
+		rpc,
+		&service{idx: idx, cfg: s.cfg})
 	connecthttp.Mount(m, rpc)
 
 	s.serveWith(m)
