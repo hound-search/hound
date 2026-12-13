@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hound — existing color palette</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; padding: 48px 24px 64px; background: #fff; color: #333; font: 16px/1.6 system-ui, sans-serif; }
+main { width: 900px; max-width: 100%; margin: 0 auto; }
+h1 { margin: 0 0 20px; font-size: 34px; line-height: 1.2; letter-spacing: -0.025em; }
+p { margin: 0 0 24px; }
+a { color: #007acc; text-underline-offset: 3px; }
+code { font-size: 13px; overflow-wrap: anywhere; }
+.note { padding: 18px 20px; background: #f5f5f5; border: 1px solid #d8d8d8; border-radius: 4px; color: #666; font-size: 14px; }
+.palette { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 32px; font-size: 14px; }
+.palette th, .palette td { padding: 18px 16px; text-align: left; vertical-align: middle; border-bottom: 1px solid #eee; }
+.palette thead th { padding-top: 12px; padding-bottom: 12px; background: #f5f5f5; color: #666; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.palette tbody th { font-weight: 600; line-height: 1.4; }
+.palette td:last-child { color: #666; }
+.palette .specimen { width: 96px; }
+.palette .role { width: 190px; }
+.palette .value { width: 210px; }
+.swatch { width: 56px; height: 56px; background: var(--color); border: 1px solid #ccc; border-radius: 3px; }
+@media (max-width: 640px) {
+  body { padding: 28px 16px; }
+  h1 { font-size: 28px; }
+  .table-container { overflow-x: auto; }
+  .palette { min-width: 680px; }
+}
+</style>
+</head>
+<body><main>
+<h1>Hound’s existing color palette</h1>
+<p>Colors currently declared in <a href="../internal/ui/assets/css/hound.css">internal/ui/assets/css/hound.css</a>. Blue is the primary accent: buttons use <code>#007acc</code>, while links and input focus use <code>#0099ff</code>. The remaining interface uses neutral grays and pale yellow highlights.</p>
+<p class="note">Short hex values are expanded below. Named <code>gray</code> is shown as <code>#808080</code>. Translucent swatches are displayed over white. This documents stylesheet declarations, including colors that individual selectors may override; it excludes colors embedded in image assets.</p>
+<div class="table-container">
+<table class="palette" aria-label="Existing stylesheet colors">
+<colgroup><col class="specimen"><col class="role"><col class="value"><col></colgroup>
+<thead><tr><th scope="col">Swatch</th><th scope="col">Role</th><th scope="col">Color</th><th scope="col">Usage</th></tr></thead>
+<tbody>
+  <tr><td><div class="swatch" style="--color: #007acc" role="img" aria-label="Primary button color specimen"></div></td><th scope="row">Primary button</th><td><code>#007acc</code></td><td>Default button background, including the search button.</td></tr>
+  <tr><td><div class="swatch" style="--color: #0099ff" role="img" aria-label="Links and focus color specimen"></div></td><th scope="row">Links and focus</th><td><code>#0099ff</code></td><td>Links and focused input borders; written as #09f in CSS.</td></tr>
+  <tr><td><div class="swatch" style="--color: #ffffff" role="img" aria-label="Page background / button text color specimen"></div></td><th scope="row">Page background / button text</th><td><code>#ffffff</code></td><td>Body, inputs, advanced panel, button text, and empty-state text shadow; #fff.</td></tr>
+  <tr><td><div class="swatch" style="--color: #333333" role="img" aria-label="Body text color specimen"></div></td><th scope="row">Body text</th><td><code>#333333</code></td><td>Body text and emphasized search matches; #333.</td></tr>
+  <tr><td><div class="swatch" style="--color: #666666" role="img" aria-label="Secondary text color specimen"></div></td><th scope="row">Secondary text</th><td><code>#666666</code></td><td>Search and advanced inputs, multiselects, title links, and result action buttons; #666.</td></tr>
+  <tr><td><div class="swatch" style="--color: #767676" role="img" aria-label="Muted text color specimen"></div></td><th scope="row">Muted text</th><td><code>#767676</code></td><td>Gray links, labels, stats, repository titles, and line numbers.</td></tr>
+  <tr><td><div class="swatch" style="--color: #999999" role="img" aria-label="Empty-state text color specimen"></div></td><th scope="row">Empty-state text</th><td><code>#999999</code></td><td>No-results message; #999.</td></tr>
+  <tr><td><div class="swatch" style="--color: #aaaaaa" role="img" aria-label="Advanced panel text color specimen"></div></td><th scope="row">Advanced panel text</th><td><code>#aaaaaa</code></td><td>Default text color on #inb; #aaa.</td></tr>
+  <tr><td><div class="swatch" style="--color: #bbbbbb" role="img" aria-label="Repository icon color specimen"></div></td><th scope="row">Repository icon</th><td><code>#bbbbbb</code></td><td>Repository title icon; #bbb.</td></tr>
+  <tr><td><div class="swatch" style="--color: #808080" role="img" aria-label="Selected filters / badges color specimen"></div></td><th scope="row">Selected filters / badges</th><td><code>#808080</code></td><td>Selected repository buttons and file badges; named gray in CSS.</td></tr>
+  <tr><td><div class="swatch" style="--color: #cccccc" role="img" aria-label="Input border color specimen"></div></td><th scope="row">Input border</th><td><code>#cccccc</code></td><td>Input and multiselect borders; #ccc.</td></tr>
+  <tr><td><div class="swatch" style="--color: #d8d8d8" role="img" aria-label="File border color specimen"></div></td><th scope="row">File border</th><td><code>#d8d8d8</code></td><td>File cards and first/last match boundaries.</td></tr>
+  <tr><td><div class="swatch" style="--color: #eeeeee" role="img" aria-label="Light border / table surface color specimen"></div></td><th scope="row">Light border / table surface</th><td><code>#eeeeee</code></td><td>Line-number borders and hover background, table headers and cell borders; #eee.</td></tr>
+  <tr><td><div class="swatch" style="--color: #f0f0f0" role="img" aria-label="Match separator color specimen"></div></td><th scope="row">Match separator</th><td><code>#f0f0f0</code></td><td>Bottom border between matches.</td></tr>
+  <tr><td><div class="swatch" style="--color: #f5f5f5" role="img" aria-label="File header / secondary button color specimen"></div></td><th scope="row">File header / secondary button</th><td><code>#f5f5f5</code></td><td>File titles and result action button backgrounds.</td></tr>
+  <tr><td><div class="swatch" style="--color: #8a6d3b" role="img" aria-label="Error text color specimen"></div></td><th scope="row">Error text</th><td><code>#8a6d3b</code></td><td>No-results error panel text.</td></tr>
+  <tr><td><div class="swatch" style="--color: #fcf8e3" role="img" aria-label="Error background color specimen"></div></td><th scope="row">Error background</th><td><code>#fcf8e3</code></td><td>No-results error panel background.</td></tr>
+  <tr><td><div class="swatch" style="--color: #faebcc" role="img" aria-label="Error border color specimen"></div></td><th scope="row">Error border</th><td><code>#faebcc</code></td><td>No-results error panel border.</td></tr>
+  <tr><td><div class="swatch" style="--color: rgba(255,255,140,0.5)" role="img" aria-label="Match highlight color specimen"></div></td><th scope="row">Match highlight</th><td><code>rgba(255,255,140,0.5)</code></td><td>Emphasized search match background, at 50% opacity.</td></tr>
+  <tr><td><div class="swatch" style="--color: rgba(0,153,255,.5)" role="img" aria-label="Input focus shadow color specimen"></div></td><th scope="row">Input focus shadow</th><td><code>rgba(0,153,255,.5)</code></td><td>Focused input glow, at 50% opacity.</td></tr>
+  <tr><td><div class="swatch" style="--color: rgba(0,153,255,.75)" role="img" aria-label="Button focus shadow color specimen"></div></td><th scope="row">Button focus shadow</th><td><code>rgba(0,153,255,.75)</code></td><td>Focused button glow, at 75% opacity.</td></tr>
+  <tr><td><div class="swatch" style="--color: rgba(0,0,0,0.2)" role="img" aria-label="Panel shadow color specimen"></div></td><th scope="row">Panel shadow</th><td><code>rgba(0,0,0,0.2)</code></td><td>Search container and advanced panel shadows, at 20% opacity.</td></tr>
+</tbody>
+</table>
+</div>
+</main></body>
+</html>
