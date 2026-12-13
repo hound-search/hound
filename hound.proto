@@ -10,6 +10,7 @@ service HoundService {
   rpc GetRepos(GetReposRequest) returns (GetReposResponse);
   rpc GetExclusions(GetExclusionsRequest) returns (GetExclusionsResponse);
   rpc Search(SearchRequest) returns (SearchResponse);
+  rpc Update(UpdateRequest) returns (UpdateResponse);
 }
 
 message GetReposRequest {}
@@ -22,29 +23,6 @@ message GetExclusionsRequest {
 }
 message GetExclusionsResponse {
   repeated Exclusion exclusions = 1;
-}
-
-message Exclusion {
-  string filename = 1;
-  string reason = 2;
-}
-
-message Repo {
-  string name = 1;
-  string url = 2;
-  string display_name = 3;
-  google.protobuf.Duration polling_interval = 4;
-  string vcs = 5;
-  UrlPattern url_pattern = 6;
-  bool exclude_dot_files = 7;
-  bool poll_updates_enabled = 8;
-  bool push_updates_enabled = 9;
-  repeated string auto_generated_files = 10;
-}
-
-message UrlPattern {
-  string base_url = 1;
-  string anchor = 2;
 }
 
 message SearchRequest {
@@ -72,6 +50,37 @@ message SearchResponse {
   // Repositories with matches, ordered by name.
   repeated RepoSearchResult results = 1;
   SearchStats stats = 2;
+}
+
+message UpdateRequest {
+  repeated string repos = 1;
+}
+
+message UpdateResponse {
+  map<string, bool> updated = 1;
+}
+
+message Exclusion {
+  string filename = 1;
+  string reason = 2;
+}
+
+message Repo {
+  string name = 1;
+  string url = 2;
+  string display_name = 3;
+  google.protobuf.Duration polling_interval = 4;
+  string vcs = 5;
+  UrlPattern url_pattern = 6;
+  bool exclude_dot_files = 7;
+  bool poll_updates_enabled = 8;
+  bool push_updates_enabled = 9;
+  repeated string auto_generated_files = 10;
+}
+
+message UrlPattern {
+  string base_url = 1;
+  string anchor = 2;
 }
 
 message RepoSearchResult {

@@ -214,3 +214,49 @@ func TestGetExclusions(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdate(t *testing.T) {
+	idx := map[string]*searcher.Searcher{
+		"enabled":  {Repo: &config.Repo{EnablePushUpdates: new(true)}},
+		"disabled": {Repo: &config.Repo{EnablePushUpdates: new(false)}},
+	}
+	for _, tt := range []struct {
+		name     string
+		repos    []string
+		want     map[string]bool
+		wantCode connect.Code
+	}{
+		{name: "all", want: map[string]bool{"enabled": true, "disabled": false}},
+		{name: "selected", repos: []string{"enabled"}, want: map[string]bool{"enabled": true}},
+		{name: "disabled", repos: []string{"disabled"}, want: map[string]bool{"disabled": false}},
+		{name: "duplicates", repos: []string{"enabled", "enabled"}, want: map[string]bool{"enabled": true}},
+		{name: "unknown", repos: []string{"enabled", "unknown"}, wantCode: connect.CodeNotFound},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &service{idx: idx}
+			got, err := s.Update(t.Context(), &hound.UpdateRequest{Repos: tt.repos})
+			if tt.wantCode != 0 {
+				if connect.CodeOf(err) != tt.wantCode {
+					t.Fatalf("Update error = %v, want %v", err, tt.wantCode)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !proto.Equal(got, &hound.UpdateResponse{Updated: tt.want}) {
+				t.Errorf("Update = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestUpdateEmptyIndex(t *testing.T) {
+	got, err := (&service{}).Update(t.Context(), &hound.UpdateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(got, &hound.UpdateResponse{}) {
+		t.Errorf("Update = %v, want empty response", got)
+	}
+}
