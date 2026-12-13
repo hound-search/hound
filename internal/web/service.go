@@ -69,6 +69,30 @@ func (s *service) GetExclusions(
 	}, nil
 }
 
+func (s *service) Update(
+	_ context.Context,
+	req *hound.UpdateRequest,
+) (*hound.UpdateResponse, error) {
+	repos := req.GetRepos()
+	if len(repos) == 0 {
+		repos = slices.Sorted(maps.Keys(s.idx))
+	}
+
+	for _, repo := range repos {
+		if s.idx[repo] == nil {
+			return nil, connect.NewError(connect.CodeNotFound, fmt.Sprintf("repo %q not found", repo))
+		}
+	}
+
+	updated := make(map[string]bool, len(repos))
+	for _, repo := range repos {
+		if _, ok := updated[repo]; !ok {
+			updated[repo] = s.idx[repo].Update()
+		}
+	}
+	return &hound.UpdateResponse{Updated: updated}, nil
+}
+
 func excludedFileToRepo(file *index.ExcludedFile) *hound.Exclusion {
 	return &hound.Exclusion{
 		Filename: file.Filename,
