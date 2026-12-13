@@ -1,4 +1,4 @@
-package houndd
+package internal
 
 import (
 	"encoding/json"
@@ -19,12 +19,12 @@ func (f *versionFlags) Register(fs *pflag.FlagSet) {
 	fs.BoolVar(&f.AsJSON, "json", false, "print build information as JSON")
 }
 
-func makeVersionCmd() *cobra.Command {
+func MakeVersionCmd() *cobra.Command {
 	var flags versionFlags
 	cmd := &cobra.Command{
 		Use:   "version",
-		Short: "Print the build information of houndd",
-		Long:  `All software has versions. This is houndd's`,
+		Short: "Print the build information",
+		Long:  `All software has versions. This is hound's`,
 		Args:  cobra.NoArgs,
 		Run: func(cmd *cobra.Command, args []string) {
 			if err := runVersion(cmd, &flags); err != nil {
@@ -47,5 +47,4 @@ func runVersion(cmd *cobra.Command, flags *versionFlags) error {
 		"Version:     %s\nName:        %s\nSHA:         %s\nCommit time: %s\n",
 		info.Version, info.Name, info.SHA, info.CommitTime.Format(time.RFC3339))
 	return poop.Chain(err)
-
 }
