@@ -15,7 +15,7 @@ ASSETS := internal/ui/dist_v1/.build \
 
 ALL: bin/hound bin/houndd
 
-.PHONY: all ui proto dev test lint clean validate
+.PHONY: all ui proto dev test lint clean validate always-build
 
 ui: $(ASSETS)
 
@@ -24,16 +24,17 @@ proto: $(BE_PROTOS)
 # A multi-target pattern rule tells Make that one invocation writes both files.
 %.pb.go houndconnect/%.connect.go: %.proto buf.yaml buf.gen.yaml go.mod go.sum
 	go tool buf generate --path $<
+	touch $*.pb.go houndconnect/$*.connect.go
 
 # Use a stamp to track when npm install completed.
 node_modules/build:
 	npm install
 	date -u >> $@
 
-bin/houndd: Makefile $(SRCS) $(ASSETS)
+bin/houndd: always-build Makefile $(SRCS) $(ASSETS)
 	go build -o $@ ./cmd/houndd
 
-bin/hound: Makefile $(SRCS)
+bin/hound: always-build Makefile $(SRCS)
 	go build -o $@ ./cmd/hound
 
 internal/ui/dist_v1/.build: node_modules/build $(UI) webpack.config.js
