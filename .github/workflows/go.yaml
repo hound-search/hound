@@ -21,6 +21,8 @@ jobs:
         go: ["1.26", "1.27"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "26"
@@ -65,6 +67,8 @@ jobs:
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         if: steps.prep.outputs.build == 'true'
+        with:
+          fetch-depth: 0
       - name: Set up QEMU
         if: steps.prep.outputs.build == 'true'
         uses: docker/setup-qemu-action@v3
