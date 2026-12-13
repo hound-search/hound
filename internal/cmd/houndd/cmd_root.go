@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/hound-search/hound/internal/cmd/internal"
 	"github.com/hound-search/hound/internal/config"
 	"github.com/hound-search/hound/internal/searcher"
 	"github.com/hound-search/hound/internal/web"
@@ -72,7 +73,7 @@ func makeRootCmd() *cobra.Command {
 	}
 
 	flags.Register(cmd.Flags())
-	cmd.AddCommand(makeVersionCmd())
+	cmd.AddCommand(internal.MakeVersionCmd())
 
 	return cmd
 }
