@@ -1,0 +1,35 @@
+# Hound UI
+
+From the repository root, build and run the new UI with:
+
+```sh
+make && bin/houndd --uiv2-dev
+```
+
+Run `make` before using npm commands in this directory. It installs dependencies,
+generates protobuf types, and builds the UI; standalone `npm run build` without
+first running `make` is not supported. Run `npm run lint` for lint checks.
+
+## RPC client
+
+After changing `../hound.proto`, run `npm run generate` from this directory
+to regenerate `src/gen/hound_pb.ts` (ignored by Git). Generation uses the repository's
+Go-managed Buf tool and the pinned local Protobuf-ES generator. Go must be
+installed. The separate `buf.gen.yaml` leaves backend generation independent
+of the npm toolchain.
+
+Use the browser client factory to call any Hound RPC:
+
+```ts
+import { createHoundClient } from "./client";
+
+const client = createHoundClient();
+const { repos } = await client.getRepos({});
+const response = await client.search({ query: "example", includeStats: true });
+```
+
+The default base URL is the current browser origin, where Hound serves
+`/hound.HoundService/*`. Pass an explicit backend origin to
+`createHoundClient(baseUrl)` when needed; a separate development origin requires
+a proxy or backend CORS support. Generated message schemas, types, and the
+`HoundService` descriptor are exported from `src/gen/hound_pb.ts`.
