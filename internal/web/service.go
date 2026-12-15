@@ -24,15 +24,15 @@ type service struct {
 
 var _ houndconnect.HoundServiceHandler = (*service)(nil)
 
-func (s *service) GetRepos(
+func (s *service) GetConfig(
 	_ context.Context,
-	_ *hound.GetReposRequest,
-) (*hound.GetReposResponse, error) {
+	_ *hound.GetConfigRequest,
+) (*hound.GetConfigResponse, error) {
 	repos := make([]*hound.Repo, 0, len(s.idx))
 	for _, name := range slices.Sorted(maps.Keys(s.idx)) {
 		repos = append(repos, repoToProto(name, s.idx[name].Repo))
 	}
-	return &hound.GetReposResponse{Repos: repos}, nil
+	return &hound.GetConfigResponse{Title: s.cfg.Title, Repos: repos}, nil
 }
 
 func (s *service) GetExclusions(

@@ -7,15 +7,16 @@ import "google/protobuf/duration.proto";
 option go_package = "github.com/hound-search/hound";
 
 service HoundService {
-  rpc GetRepos(GetReposRequest) returns (GetReposResponse);
+  rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
   rpc GetExclusions(GetExclusionsRequest) returns (GetExclusionsResponse);
   rpc Search(SearchRequest) returns (SearchResponse);
   rpc Update(UpdateRequest) returns (UpdateResponse);
 }
 
-message GetReposRequest {}
-message GetReposResponse {
-  repeated Repo repos = 1;
+message GetConfigRequest {}
+message GetConfigResponse {
+  string title = 1;
+  repeated Repo repos = 2;
 }
 
 message GetExclusionsRequest {
