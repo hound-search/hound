@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# Generated protobuf definitions
+/src/gen/hound_pb.ts
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

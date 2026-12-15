@@ -2,6 +2,9 @@ BE_PROTOS := \
 	hound.pb.go \
 	houndconnect/hound.connect.go
 
+FE_PROTOS := \
+	ui/src/gen/hound_pb.ts
+
 SRCS := $(filter-out $(BE_PROTOS),$(patsubst ./%,%,$(shell find . -type f -name '*.go'))) $(BE_PROTOS)
 UI := $(shell find internal/ui/assets -type f)
 
@@ -19,12 +22,16 @@ ALL: bin/hound bin/houndd
 
 ui: $(ASSETS)
 
-proto: $(BE_PROTOS)
+proto: $(BE_PROTOS) $(FE_PROTOS)
 
 # A multi-target pattern rule tells Make that one invocation writes both files.
 %.pb.go houndconnect/%.connect.go: %.proto buf.yaml buf.gen.yaml go.mod go.sum
 	go tool buf generate --path $<
 	touch $*.pb.go houndconnect/$*.connect.go
+
+$(FE_PROTOS): hound.proto buf.yaml ui/buf.gen.yaml go.mod go.sum ui/node_modules/.build
+	cd ui && npm run generate
+	touch $@
 
 # Use a stamp to track when npm install completed.
 node_modules/build:
@@ -43,7 +50,7 @@ internal/ui/dist_v1/.build: node_modules/build $(UI) webpack.config.js
 	npx webpack $(WEBPACK_ARGS)
 	touch $@
 
-internal/ui/dist_v2/index.html: ui/node_modules/.build $(shell find ui -path ui/node_modules -prune -o -type f -print)
+internal/ui/dist_v2/index.html: ui/node_modules/.build $(FE_PROTOS) $(shell find ui -path ui/node_modules -prune -o -type f -print)
 	cd ui && npm run build
 
 ui/node_modules/.build: ui/package.json ui/package-lock.json
@@ -64,7 +71,7 @@ validate: test lint
 
 clean:
 	rm -rf bin internal/ui/dist_v1 internal/ui/dist_v2
-	rm -f $(BE_PROTOS)
+	rm -f $(BE_PROTOS) $(FE_PROTOS)
 
 nuke: clean
 	rm -rf node_modules ui/node_modules
