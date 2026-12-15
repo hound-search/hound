@@ -2,6 +2,7 @@ package houndd
 
 import (
 	"log"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -13,7 +14,9 @@ import (
 	"github.com/hound-search/hound/internal/cmd/internal"
 	"github.com/hound-search/hound/internal/config"
 	"github.com/hound-search/hound/internal/searcher"
+	"github.com/hound-search/hound/internal/ui"
 	"github.com/hound-search/hound/internal/web"
+	"github.com/kellegous/glue/devmode"
 	"github.com/kellegous/poop"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -38,6 +41,7 @@ type rootFlags struct {
 	ConfigPath string
 	Addr       string
 	Dev        bool
+	V2DevMode  devmode.Flag
 }
 
 func (f *rootFlags) Register(fs *pflag.FlagSet) {
@@ -56,6 +60,10 @@ func (f *rootFlags) Register(fs *pflag.FlagSet) {
 		"dev",
 		false,
 		"enable development mode")
+	fs.Var(
+		&f.V2DevMode,
+		"uiv2-dev",
+		"enable development mode for the v2 UI (temporary flag)")
 }
 
 func makeRootCmd() *cobra.Command {
@@ -78,10 +86,12 @@ func makeRootCmd() *cobra.Command {
 	return cmd
 }
 
-func runRoot(_ *cobra.Command, flags *rootFlags) error {
+func runRoot(cmd *cobra.Command, flags *rootFlags) error {
 	// TODO(kellegous): Fix this.
 	info_log = log.New(os.Stdout, "", log.LstdFlags)
 	error_log = log.New(os.Stderr, "", log.LstdFlags)
+
+	ctx := cmd.Context()
 
 	var cfg config.Config
 	if err := cfg.LoadFromFile(flags.ConfigPath); err != nil {
@@ -115,7 +125,17 @@ func runRoot(_ *cobra.Command, flags *rootFlags) error {
 		host = "localhost" + host
 	}
 
-	if flags.Dev {
+	var assets http.Handler
+	if flags.V2DevMode.IsEnabled() {
+		var err error
+		assets, err = flags.V2DevMode.GetAssets(
+			ctx,
+			flags.Addr,
+		).OrElse(ui.AssetsV2).Build()
+		if err != nil {
+			return poop.Chain(err)
+		}
+	} else if flags.Dev {
 		info_log.Printf("[DEV] starting webpack-dev-server at localhost:6081...")
 		webpack := exec.Command("./node_modules/.bin/webpack", "serve", "--mode", "development")
 		webpack.Dir = filepath.Join(basepath, "..", "..", "..")
@@ -130,7 +150,7 @@ func runRoot(_ *cobra.Command, flags *rootFlags) error {
 	info_log.Printf("running server at http://%s\n", host)
 
 	// Fully enable the web server now that we have indexes
-	return poop.Chain(ws.ServeWithIndex(idx))
+	return poop.Chain(ws.ServeWithIndex(idx, assets))
 }
 
 func makeSearchers(cfg *config.Config, builder *searcher.Builder) (map[string]*searcher.Searcher, bool, error) {

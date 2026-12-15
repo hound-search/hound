@@ -64,7 +64,7 @@ func TestGetRepos(t *testing.T) {
 	s := newTestServer(nil)
 	s.ch = make(chan error, 1)
 	s.ch <- nil
-	if err := s.ServeWithIndex(idx); err != nil {
+	if err := s.ServeWithIndex(idx, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -139,7 +139,7 @@ func TestGetExclusions(t *testing.T) {
 	s := newTestServer(nil)
 	s.ch = make(chan error, 1)
 	s.ch <- nil
-	if err := s.ServeWithIndex(idx); err != nil {
+	if err := s.ServeWithIndex(idx, nil); err != nil {
 		t.Fatal(err)
 	}
 

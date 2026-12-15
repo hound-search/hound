@@ -106,15 +106,21 @@ func Start(cfg *config.Config, addr string, dev bool, builder *searcher.Builder)
 
 // ServeWithIndex allow the server to start offering the search UI and the
 // search APIs operating on the given indexes.
-func (s *Server) ServeWithIndex(idx map[string]*searcher.Searcher) error {
-	h, err := ui.Content(s.dev, s.cfg)
-	if err != nil {
-		return err
+func (s *Server) ServeWithIndex(
+	idx map[string]*searcher.Searcher,
+	assets http.Handler,
+) error {
+	if assets == nil {
+		h, err := ui.Content(s.dev, s.cfg)
+		if err != nil {
+			return err
+		}
+		assets = h
 	}
 
 	m := http.NewServeMux()
 
-	m.Handle("/", h)
+	m.Handle("/", assets)
 
 	api.Setup(m, idx, s.cfg.ResultLimit)
 
