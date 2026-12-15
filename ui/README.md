@@ -24,7 +24,7 @@ Use the browser client factory to call any Hound RPC:
 import { createHoundClient } from "./client";
 
 const client = createHoundClient();
-const { repos } = await client.getRepos({});
+const { title, repos } = await client.getConfig({});
 const response = await client.search({ query: "example", includeStats: true });
 ```
 
