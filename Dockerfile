@@ -1,5 +1,5 @@
 FROM node:26-alpine3.24 AS node
-FROM golang:1.26-alpine3.24 AS build
+FROM golang:1.27-alpine3.24 AS build
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
