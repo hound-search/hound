@@ -46,3 +46,31 @@ For tests or an alternate backend, pass a stable `HoundClient` through the
 provider's `client` prop. The provider uses the injected client directly; otherwise
 it creates and memoizes a client for the current browser origin. No RPC is sent
 until a consumer calls a client method.
+
+## Configuration
+
+`HoundConfigProvider` sits inside `HoundClientProvider` and fetches `GetConfig`
+on mount. It renders children while loading so they can show their own loading
+and error states. Configuration comes entirely from RPC.
+
+```ts
+import { useHoundConfig } from "./useHoundConfig";
+import { useRepos } from "./useRepos";
+
+const { config, isLoading, error, refresh } = useHoundConfig();
+const { repos, getRepo, getDisplayName } = useRepos();
+```
+
+`config` is undefined until the first successful response. Call `refresh()` to
+refresh or retry; it clears the error and retains any successful configuration
+while fetching. Errors are typed Connect errors. An empty repository list is a
+successful response, so use `isLoading` and `error` to distinguish those states.
+
+`useRepos()` shares the same loading, error, and refresh state. `getRepo(name)`
+returns the repository or undefined; `getDisplayName(name)` falls back to the
+repository name. All consumers share the provider's request.
+
+The provider synchronizes `document.title` after successful responses and restores
+the previous title on unmount. Superseded requests are aborted and their results
+ignored. Replacing the RPC client discards the previous server's configuration
+and starts a fresh request. Both hooks require `HoundConfigProvider`.
