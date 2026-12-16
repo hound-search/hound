@@ -3,11 +3,11 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HoundClient } from "./client";
-import { createHoundClient } from "./client";
+import type { Client } from "./client";
+import { createClient } from "./client";
 import type { UpdateResponse } from "./gen/hound_pb";
 import { UpdateResponseSchema } from "./gen/hound_pb";
-import { HoundClientProvider } from "./HoundClientProvider";
+import { ClientProvider } from "./ClientProvider";
 import { useRepoUpdate } from "./useRepoUpdate";
 
 afterEach(cleanup);
@@ -23,10 +23,10 @@ function deferred() {
 }
 
 function setup() {
-    const update = vi.fn<HoundClient["update"]>();
-    const client = { ...createHoundClient(), update };
+    const update = vi.fn<Client["update"]>();
+    const client = { ...createClient(), update };
     const wrapper = ({ children }: { children: ReactNode }) => (
-        <HoundClientProvider client={client}>{children}</HoundClientProvider>
+        <ClientProvider client={client}>{children}</ClientProvider>
     );
     return { update, client, wrapper };
 }
@@ -170,9 +170,9 @@ describe("useRepoUpdate", () => {
         const second = setup();
         let client = first.client;
         const wrapper = ({ children }: { children: ReactNode }) => (
-            <HoundClientProvider client={client}>
+            <ClientProvider client={client}>
                 {children}
-            </HoundClientProvider>
+            </ClientProvider>
         );
         const stale = deferred();
         const fresh = deferred();
@@ -213,9 +213,9 @@ describe("useRepoUpdate", () => {
         const second = setup();
         let client = first.client;
         const wrapper = ({ children }: { children: ReactNode }) => (
-            <HoundClientProvider client={client}>
+            <ClientProvider client={client}>
                 {children}
-            </HoundClientProvider>
+            </ClientProvider>
         );
         first.update.mockResolvedValue(response);
         const { result, rerender } = renderHook(useRepoUpdate, { wrapper });
@@ -252,7 +252,7 @@ describe("useRepoUpdate", () => {
 
     it("requires the RPC client provider", () => {
         expect(() => renderHook(useRepoUpdate)).toThrow(
-            "within a HoundClientProvider"
+            "within a ClientProvider"
         );
     });
 });

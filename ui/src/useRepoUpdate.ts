@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConnectError } from "@connectrpc/connect";
-import type { HoundClient } from "./client";
+import type { Client } from "./client";
 import type { UpdateResponse } from "./gen/hound_pb";
-import { useHoundClient } from "./useHoundClient";
+import { useClient } from "./useClient";
 
 export type RepoUpdateState = {
     isPending: boolean;
@@ -13,11 +13,11 @@ export type RepoUpdateState = {
     update: (repos?: readonly string[]) => Promise<void>;
 };
 
-type RequestState = Omit<RepoUpdateState, "update"> & { client: HoundClient };
+type RequestState = Omit<RepoUpdateState, "update"> & { client: Client };
 
 /** Explicit mutation. Each hook permits one pending request; overlapping calls are ignored. */
 export function useRepoUpdate(): RepoUpdateState {
-    const client = useHoundClient();
+    const client = useClient();
     const [state, setState] = useState<RequestState>({
         client,
         isPending: false,
@@ -25,7 +25,7 @@ export function useRepoUpdate(): RepoUpdateState {
         updated: undefined,
     });
     const pending = useRef<
-        { client: HoundClient; controller: AbortController } | undefined
+        { client: Client; controller: AbortController } | undefined
     >(undefined);
 
     // Reset client-owned state before exposing results from another server.
