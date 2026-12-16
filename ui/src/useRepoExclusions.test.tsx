@@ -3,11 +3,11 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HoundClient } from "./client";
-import { createHoundClient } from "./client";
+import type { Client } from "./client";
+import { createClient } from "./client";
 import type { GetExclusionsResponse } from "./gen/hound_pb";
 import { GetExclusionsResponseSchema } from "./gen/hound_pb";
-import { HoundClientProvider } from "./HoundClientProvider";
+import { ClientProvider } from "./ClientProvider";
 import { useRepoExclusions } from "./useRepoExclusions";
 
 afterEach(cleanup);
@@ -23,10 +23,10 @@ function deferred() {
 }
 
 function setup() {
-    const getExclusions = vi.fn<HoundClient["getExclusions"]>();
-    const client = { ...createHoundClient(), getExclusions };
+    const getExclusions = vi.fn<Client["getExclusions"]>();
+    const client = { ...createClient(), getExclusions };
     const wrapper = ({ children }: { children: ReactNode }) => (
-        <HoundClientProvider client={client}>{children}</HoundClientProvider>
+        <ClientProvider client={client}>{children}</ClientProvider>
     );
     return { getExclusions, client, wrapper };
 }
@@ -184,9 +184,9 @@ describe("useRepoExclusions", () => {
         const second = setup();
         let client = first.client;
         const wrapper = ({ children }: { children: ReactNode }) => (
-            <HoundClientProvider client={client}>
+            <ClientProvider client={client}>
                 {children}
-            </HoundClientProvider>
+            </ClientProvider>
         );
         first.getExclusions.mockResolvedValue(response);
         const pending = deferred();
@@ -233,7 +233,7 @@ describe("useRepoExclusions", () => {
 
     it("requires the RPC client provider", () => {
         expect(() => renderHook(() => useRepoExclusions("hound"))).toThrow(
-            "within a HoundClientProvider"
+            "within a ClientProvider"
         );
     });
 });

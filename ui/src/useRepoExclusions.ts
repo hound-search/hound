@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { ConnectError } from "@connectrpc/connect";
-import type { HoundClient } from "./client";
+import type { Client } from "./client";
 import type { Exclusion } from "./gen/hound_pb";
-import { useHoundClient } from "./useHoundClient";
+import { useClient } from "./useClient";
 
 export type RepoExclusionsState = {
     /** Empty until loaded or when the repository has no excluded files. */
@@ -14,13 +14,13 @@ export type RepoExclusionsState = {
 };
 
 type RequestState = Omit<RepoExclusionsState, "refresh"> & {
-    client: HoundClient;
+    client: Client;
     repo: string;
 };
 
 /** Fetches on selection. Omit repo (or pass an empty string) to disable fetching. */
 export function useRepoExclusions(repo?: string | null): RepoExclusionsState {
-    const client = useHoundClient();
+    const client = useClient();
     const name = repo ?? "";
     const [revision, setRevision] = useState(0);
     const [state, setState] = useState<RequestState>({
