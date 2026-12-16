@@ -119,3 +119,23 @@ after handling errors or cancellation. `cancel()` aborts pending work and retain
 loaded results, allowing canceled pages to be retried. `clear()` also removes all
 submitted state. New searches, unmounting, and client replacement abort pending
 requests; late responses are ignored. Client replacement starts with idle state.
+
+## Repository exclusions
+
+```ts
+import { useRepoExclusions } from "./useRepoExclusions";
+
+const { exclusions, isLoading, error, refresh } = useRepoExclusions(selectedRepo);
+```
+
+The hook requires `HoundClientProvider` and fetches `GetExclusions` when a nonempty
+repository name is supplied. Pass undefined, null, or an empty string while the
+exclusions view is closed or no repository is selected; no RPC is sent and
+`refresh()` does nothing. Each hook instance manages its own request.
+
+`exclusions` is always an array, empty before loading or when there are no
+excluded files. Use `isLoading` and `error` to display request status. `error` is a typed Connect error. `refresh()` refreshes or retries,
+clearing errors while retaining any successfully loaded exclusions for that repo.
+Normal rerenders do not refetch. Changing repositories or RPC clients discards
+previous data and errors and starts a fresh request. Disabling the hook or
+unmounting aborts pending work, and superseded responses are ignored.
