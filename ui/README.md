@@ -74,3 +74,48 @@ The provider synchronizes `document.title` after successful responses and restor
 the previous title on unmount. Superseded requests are aborted and their results
 ignored. Replacing the RPC client discards the previous server's configuration
 and starts a fresh request. Both hooks require `HoundConfigProvider`.
+
+## Search
+
+`HoundSearchProvider` shares submitted searches across its subtree. It requires
+`HoundClientProvider` and sends no requests until `search()` is called.
+
+```ts
+import { useHoundSearchState, useHoundSearchActions } from "./useHoundSearch";
+
+const { status, results, stats, elapsedMs, error, pagination } = useHoundSearchState();
+const { search, loadMore, cancel, clear } = useHoundSearchActions();
+
+await search({ query: "example", repos: ["hound"], ignoreCase: true });
+const page = pagination.get("hound");
+if (page?.hasMore && !page.isLoading) await loadMore("hound");
+```
+
+`useHoundSearch()` combines both hooks. Action-only consumers do not subscribe to
+state changes. Form drafts and URL synchronization belong in consuming components.
+
+Search status is `idle`, `loading`, `success`, `error`, or `canceled`. New searches
+clear prior results and pagination. An empty query clears state without an RPC;
+whitespace remains a valid query. Search options use the generated RPC field names,
+with a default of 20 files per repository and statistics enabled. Explicit zero,
+false, and optional server defaults are preserved. Initial offset is always zero.
+The submitted request is available as `request` in the state.
+
+`stats` contains the initial response's server statistics (including protobuf bigint
+and duration types); `elapsedMs` measures the initial RPC's elapsed client time.
+Pagination does not replace or accumulate those statistics.
+
+`loadMore(repo)` uses the submitted options and number of loaded files as the
+offset, appending only that repository's files. Different repositories can load
+concurrently; duplicate pending requests and exhausted/unknown repositories are
+ignored. Each `pagination` entry exposes `isLoading`, `error`, and `hasMore`.
+Page failures retain matches and can be retried with `loadMore(repo)`. Empty pages
+stop pagination. A changed revision produces a page error requiring a new search,
+so matches from different revisions are never combined. Result counts reflect the
+server's matching-line cap and may not include every matching file in a repository.
+
+Search and page failures are typed Connect errors in state; action promises resolve
+after handling errors or cancellation. `cancel()` aborts pending work and retains
+loaded results, allowing canceled pages to be retried. `clear()` also removes all
+submitted state. New searches, unmounting, and client replacement abort pending
+requests; late responses are ignored. Client replacement starts with idle state.
