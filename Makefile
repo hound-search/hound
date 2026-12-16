@@ -62,6 +62,7 @@ dev: node_modules/build
 test: $(BE_PROTOS) $(ASSETS)
 	go test -race ./...
 	npm test
+	cd ui && npm test
 
 lint: $(BE_PROTOS) $(ASSETS)
 	go tool golangci-lint run ./...
