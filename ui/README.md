@@ -25,39 +25,39 @@ of the npm toolchain.
 Use the browser client factory to call any Hound RPC:
 
 ```ts
-import { createHoundClient } from "./client";
+import { createClient } from "./client";
 
-const client = createHoundClient();
+const client = createClient();
 const { title, repos } = await client.getConfig({});
 const response = await client.search({ query: "example", includeStats: true });
 ```
 
 The default base URL is the current browser origin, where Hound serves
 `/hound.HoundService/*`. Pass an explicit backend origin to
-`createHoundClient(baseUrl)` when needed; a separate development origin requires
+`createClient(baseUrl)` when needed; a separate development origin requires
 a proxy or backend CORS support. Generated message schemas, types, and the
 `HoundService` descriptor are exported from `src/gen/hound_pb.ts`.
 
-The app wraps its component tree in `HoundClientProvider`. Components and hooks
-can call `useHoundClient()` from `src/useHoundClient.ts` to access the shared,
+The app wraps its component tree in `ClientProvider`. Components and hooks
+can call `useClient()` from `src/useClient.ts` to access the shared,
 typed client. Calling the hook outside the provider throws a descriptive error.
 
-For tests or an alternate backend, pass a stable `HoundClient` through the
+For tests or an alternate backend, pass a stable `Client` through the
 provider's `client` prop. The provider uses the injected client directly; otherwise
 it creates and memoizes a client for the current browser origin. No RPC is sent
 until a consumer calls a client method.
 
 ## Configuration
 
-`HoundConfigProvider` sits inside `HoundClientProvider` and fetches `GetConfig`
+`ConfigProvider` sits inside `ClientProvider` and fetches `GetConfig`
 on mount. It renders children while loading so they can show their own loading
 and error states. Configuration comes entirely from RPC.
 
 ```ts
-import { useHoundConfig } from "./useHoundConfig";
+import { useConfig } from "./useConfig";
 import { useRepos } from "./useRepos";
 
-const { config, isLoading, error, refresh } = useHoundConfig();
+const { config, isLoading, error, refresh } = useConfig();
 const { repos, getRepo, getDisplayName } = useRepos();
 ```
 
@@ -73,25 +73,25 @@ repository name. All consumers share the provider's request.
 The provider synchronizes `document.title` after successful responses and restores
 the previous title on unmount. Superseded requests are aborted and their results
 ignored. Replacing the RPC client discards the previous server's configuration
-and starts a fresh request. Both hooks require `HoundConfigProvider`.
+and starts a fresh request. Both hooks require `ConfigProvider`.
 
 ## Search
 
-`HoundSearchProvider` shares submitted searches across its subtree. It requires
-`HoundClientProvider` and sends no requests until `search()` is called.
+`SearchProvider` shares submitted searches across its subtree. It requires
+`ClientProvider` and sends no requests until `search()` is called.
 
 ```ts
-import { useHoundSearchState, useHoundSearchActions } from "./useHoundSearch";
+import { useSearchState, useSearchActions } from "./useSearch";
 
-const { status, results, stats, elapsedMs, error, pagination } = useHoundSearchState();
-const { search, loadMore, cancel, clear } = useHoundSearchActions();
+const { status, results, stats, elapsedMs, error, pagination } = useSearchState();
+const { search, loadMore, cancel, clear } = useSearchActions();
 
 await search({ query: "example", repos: ["hound"], ignoreCase: true });
 const page = pagination.get("hound");
 if (page?.hasMore && !page.isLoading) await loadMore("hound");
 ```
 
-`useHoundSearch()` combines both hooks. Action-only consumers do not subscribe to
+`useSearch()` combines both hooks. Action-only consumers do not subscribe to
 state changes. Form drafts and URL synchronization belong in consuming components.
 
 Search status is `idle`, `loading`, `success`, `error`, or `canceled`. New searches

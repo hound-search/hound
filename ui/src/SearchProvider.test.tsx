@@ -3,34 +3,49 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createHoundClient } from "./client";
-import type { HoundClient } from "./client";
-import { SearchResponseSchema } from "./gen/hound_pb";
+import type { Client } from "./client";
+import { createClient } from "./client";
+import { ClientProvider } from "./ClientProvider";
 import type { SearchResponse } from "./gen/hound_pb";
-import { HoundClientProvider } from "./HoundClientProvider";
-import { HoundSearchProvider } from "./HoundSearchProvider";
+import { SearchResponseSchema } from "./gen/hound_pb";
+import { SearchProvider } from "./SearchProvider";
 import { createSearchStore } from "./searchStore";
-import { useHoundSearch, useHoundSearchActions, useHoundSearchState } from "./useHoundSearch";
+import { useSearch, useSearchActions, useSearchState } from "./useSearch";
 
 afterEach(cleanup);
 
 function deferred() {
     let resolve!: (response: SearchResponse) => void;
     let reject!: (error: unknown) => void;
-    const promise = new Promise<SearchResponse>((res, rej) => { resolve = res; reject = rej; });
+    const promise = new Promise<SearchResponse>((res, rej) => {
+        resolve = res;
+        reject = rej;
+    });
     return { promise, resolve, reject };
 }
 
-function response(repo = "hound", filenames = ["one.go"], total = 3, revision = "v1") {
+function response(
+    repo = "hound",
+    filenames = ["one.go"],
+    total = 3,
+    revision = "v1"
+) {
     return create(SearchResponseSchema, {
-        results: [{ repo, revision, filesWithMatch: total, files: filenames.map(filename => ({ filename })) }],
+        results: [
+            {
+                repo,
+                revision,
+                filesWithMatch: total,
+                files: filenames.map((filename) => ({ filename })),
+            },
+        ],
         stats: { filesOpened: 42n, duration: { seconds: 1n, nanos: 0 } },
     });
 }
 
 function setup() {
-    const search = vi.fn<HoundClient["search"]>();
-    const client = { ...createHoundClient(), search };
+    const search = vi.fn<Client["search"]>();
+    const client = { ...createClient(), search };
     return { search, client, store: createSearchStore(client) };
 }
 
@@ -42,31 +57,59 @@ describe("search state", () => {
         search.mockReturnValue(pending.promise);
         const repos = ["hound"];
         const task = store.actions.search({
-            query: "hello", repos, ignoreCase: true, literalSearch: true,
-            fileRegexp: "go$", excludeFileRegexp: "test", linesOfContext: 0, maxResults: -1,
+            query: "hello",
+            repos,
+            ignoreCase: true,
+            literalSearch: true,
+            fileRegexp: "go$",
+            excludeFileRegexp: "test",
+            linesOfContext: 0,
+            maxResults: -1,
         });
         repos.push("other");
         expect(store.getSnapshot().status).toBe("loading");
         expect(search.mock.calls[0][0]).toMatchObject({
-            query: "hello", repos: ["hound"], ignoreCase: true, literalSearch: true,
-            fileRegexp: "go$", excludeFileRegexp: "test", linesOfContext: 0, maxResults: -1,
-            fileOffset: 0, fileLimit: 20, includeStats: true,
+            query: "hello",
+            repos: ["hound"],
+            ignoreCase: true,
+            literalSearch: true,
+            fileRegexp: "go$",
+            excludeFileRegexp: "test",
+            linesOfContext: 0,
+            maxResults: -1,
+            fileOffset: 0,
+            fileLimit: 20,
+            includeStats: true,
         });
         const data = response();
         pending.resolve(data);
         await task;
-        expect(store.getSnapshot()).toMatchObject({ status: "success", results: data.results, stats: data.stats });
+        expect(store.getSnapshot()).toMatchObject({
+            status: "success",
+            results: data.results,
+            stats: data.stats,
+        });
         expect(store.getSnapshot().elapsedMs).toBeGreaterThanOrEqual(0);
     });
 
     it("preserves explicit zero and false options and omitted server defaults", async () => {
         const { search, store } = setup();
         search.mockResolvedValue(response("hound", ["one"], 1));
-        await store.actions.search({ query: " ", fileLimit: 0, includeStats: false });
-        expect(search.mock.calls[0][0]).toMatchObject({ fileLimit: 0, includeStats: false, repos: [] });
+        await store.actions.search({
+            query: " ",
+            fileLimit: 0,
+            includeStats: false,
+        });
+        expect(search.mock.calls[0][0]).toMatchObject({
+            fileLimit: 0,
+            includeStats: false,
+            repos: [],
+        });
         expect(search.mock.calls[0][0].maxResults).toBeUndefined();
         expect(search.mock.calls[0][0].linesOfContext).toBeUndefined();
-        expect(store.getSnapshot().pagination.get("hound")?.hasMore).toBe(false);
+        expect(store.getSnapshot().pagination.get("hound")?.hasMore).toBe(
+            false
+        );
     });
 
     it("clears empty queries without RPC and accepts empty successful results", async () => {
@@ -85,7 +128,10 @@ describe("search state", () => {
         const { search, store } = setup();
         const first = deferred();
         const second = deferred();
-        search.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise).mockResolvedValueOnce(response());
+        search
+            .mockReturnValueOnce(first.promise)
+            .mockReturnValueOnce(second.promise)
+            .mockResolvedValueOnce(response());
         const a = store.actions.search({ query: "a" });
         const b = store.actions.search({ query: "b" });
         await store.actions.search({ query: "c" });
@@ -131,7 +177,11 @@ describe("repository pagination", () => {
     it("appends pages, preserves statistics, and prevents duplicate/exhausted requests", async () => {
         const { search, store } = setup();
         search.mockResolvedValueOnce(response());
-        await store.actions.search({ query: "hi", fileLimit: 1, ignoreCase: true });
+        await store.actions.search({
+            query: "hi",
+            fileLimit: 1,
+            ignoreCase: true,
+        });
         const stats = store.getSnapshot().stats;
         const pending = deferred();
         search.mockReturnValueOnce(pending.promise);
@@ -139,14 +189,25 @@ describe("repository pagination", () => {
         await store.actions.loadMore("hound");
         await store.actions.loadMore("missing");
         expect(search).toHaveBeenCalledTimes(2);
-        expect(store.getSnapshot().pagination.get("hound")?.isLoading).toBe(true);
+        expect(store.getSnapshot().pagination.get("hound")?.isLoading).toBe(
+            true
+        );
         expect(search.mock.calls[1][0]).toMatchObject({
-            query: "hi", repos: ["hound"], fileOffset: 1, fileLimit: 1, includeStats: false, ignoreCase: true,
+            query: "hi",
+            repos: ["hound"],
+            fileOffset: 1,
+            fileLimit: 1,
+            includeStats: false,
+            ignoreCase: true,
         });
         pending.resolve(response("hound", ["two.go"], 2));
         await task;
-        expect(store.getSnapshot().results[0].files.map(file => file.filename)).toEqual(["one.go", "two.go"]);
-        expect(store.getSnapshot().pagination.get("hound")?.hasMore).toBe(false);
+        expect(
+            store.getSnapshot().results[0].files.map((file) => file.filename)
+        ).toEqual(["one.go", "two.go"]);
+        expect(store.getSnapshot().pagination.get("hound")?.hasMore).toBe(
+            false
+        );
         expect(store.getSnapshot().stats).toBe(stats);
         await store.actions.loadMore("hound");
         expect(search).toHaveBeenCalledTimes(2);
@@ -154,20 +215,27 @@ describe("repository pagination", () => {
 
     it("loads repository pages concurrently and retries errors without discarding matches", async () => {
         const { search, store } = setup();
-        search.mockResolvedValueOnce(create(SearchResponseSchema, {
-            results: [...response("a").results, ...response("b").results],
-        }));
+        search.mockResolvedValueOnce(
+            create(SearchResponseSchema, {
+                results: [...response("a").results, ...response("b").results],
+            })
+        );
         await store.actions.search({ query: "test" });
         const a = deferred();
         const b = deferred();
         search.mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise);
-        const tasks = [store.actions.loadMore("a"), store.actions.loadMore("b")];
+        const tasks = [
+            store.actions.loadMore("a"),
+            store.actions.loadMore("b"),
+        ];
         b.resolve(response("b", ["two.go"]));
         a.reject(new Error("offline"));
         await Promise.all(tasks);
         expect(store.getSnapshot().results[1].files).toHaveLength(2);
         expect(store.getSnapshot().results[0].files).toHaveLength(1);
-        expect(store.getSnapshot().pagination.get("a")?.error?.message).toContain("offline");
+        expect(
+            store.getSnapshot().pagination.get("a")?.error?.message
+        ).toContain("offline");
         expect(store.getSnapshot().error).toBeUndefined();
         search.mockResolvedValueOnce(response("a", ["two.go"]));
         await store.actions.loadMore("a");
@@ -182,10 +250,14 @@ describe("repository pagination", () => {
         await store.actions.search({ query: "old" });
         const first = deferred();
         const second = deferred();
-        search.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+        search
+            .mockReturnValueOnce(first.promise)
+            .mockReturnValueOnce(second.promise);
         const a = store.actions.loadMore("hound");
         store.actions.cancel();
-        expect(store.getSnapshot().pagination.get("hound")?.isLoading).toBe(false);
+        expect(store.getSnapshot().pagination.get("hound")?.isLoading).toBe(
+            false
+        );
         const b = store.actions.loadMore("hound");
         search.mockResolvedValueOnce(response("new"));
         await store.actions.search({ query: "new" });
@@ -200,29 +272,40 @@ describe("repository pagination", () => {
 
     it("stops on empty pages and reports revision changes without mixing results", async () => {
         const { search, store } = setup();
-        search.mockResolvedValueOnce(response()).mockResolvedValueOnce(response("hound", ["new.go"], 3, "v2"));
+        search
+            .mockResolvedValueOnce(response())
+            .mockResolvedValueOnce(response("hound", ["new.go"], 3, "v2"));
         await store.actions.search({ query: "test" });
         await store.actions.loadMore("hound");
         expect(store.getSnapshot().results[0].revision).toBe("v1");
         expect(store.getSnapshot().results[0].files).toHaveLength(1);
-        expect(store.getSnapshot().pagination.get("hound")?.error?.code).toBe(Code.FailedPrecondition);
+        expect(store.getSnapshot().pagination.get("hound")?.error?.code).toBe(
+            Code.FailedPrecondition
+        );
         search.mockResolvedValueOnce(create(SearchResponseSchema));
         await store.actions.loadMore("hound");
-        expect(store.getSnapshot().pagination.get("hound")?.hasMore).toBe(false);
+        expect(store.getSnapshot().pagination.get("hound")?.hasMore).toBe(
+            false
+        );
     });
 });
 
-describe("HoundSearchProvider hooks", () => {
+describe("SearchProvider hooks", () => {
     it("shares state, keeps actions stable, and aborts on unmount", async () => {
         const { search, client } = setup();
         const wrapper = ({ children }: { children: ReactNode }) => (
-            <HoundClientProvider client={client}>
-                <HoundSearchProvider>{children}</HoundSearchProvider>
-            </HoundClientProvider>
+            <ClientProvider client={client}>
+                <SearchProvider>{children}</SearchProvider>
+            </ClientProvider>
         );
-        const { result, unmount } = renderHook(() => ({
-            all: useHoundSearch(), state: useHoundSearchState(), actions: useHoundSearchActions(),
-        }), { wrapper, reactStrictMode: true });
+        const { result, unmount } = renderHook(
+            () => ({
+                all: useSearch(),
+                state: useSearchState(),
+                actions: useSearchActions(),
+            }),
+            { wrapper, reactStrictMode: true }
+        );
         const actions = result.current.actions;
         expect(search).not.toHaveBeenCalled();
         search.mockResolvedValueOnce(response());
@@ -232,7 +315,9 @@ describe("HoundSearchProvider hooks", () => {
         const pending = deferred();
         search.mockReturnValueOnce(pending.promise);
         let task!: Promise<void>;
-        act(() => { task = actions.loadMore("hound"); });
+        act(() => {
+            task = actions.loadMore("hound");
+        });
         unmount();
         expect(search.mock.calls[1][1]?.signal?.aborted).toBe(true);
         pending.resolve(response());
@@ -244,15 +329,17 @@ describe("HoundSearchProvider hooks", () => {
         const second = setup();
         let client = first.client;
         const wrapper = ({ children }: { children: ReactNode }) => (
-            <HoundClientProvider client={client}>
-                <HoundSearchProvider>{children}</HoundSearchProvider>
-            </HoundClientProvider>
+            <ClientProvider client={client}>
+                <SearchProvider>{children}</SearchProvider>
+            </ClientProvider>
         );
-        const { result, rerender } = renderHook(useHoundSearch, { wrapper });
+        const { result, rerender } = renderHook(useSearch, { wrapper });
         const pending = deferred();
         first.search.mockReturnValue(pending.promise);
         let task!: Promise<void>;
-        act(() => { task = result.current.search({ query: "old" }); });
+        act(() => {
+            task = result.current.search({ query: "old" });
+        });
         client = second.client;
         rerender();
         expect(first.search.mock.calls[0][1]?.signal?.aborted).toBe(true);
@@ -268,23 +355,30 @@ describe("HoundSearchProvider hooks", () => {
     it("action-only consumers do not rerender on search state changes", async () => {
         const { search, client } = setup();
         const wrapper = ({ children }: { children: ReactNode }) => (
-            <HoundClientProvider client={client}>
-                <HoundSearchProvider>{children}</HoundSearchProvider>
-            </HoundClientProvider>
+            <ClientProvider client={client}>
+                <SearchProvider>{children}</SearchProvider>
+            </ClientProvider>
         );
         let renders = 0;
-        const { result } = renderHook(() => {
-            renders++;
-            return useHoundSearchActions();
-        }, { wrapper });
+        const { result } = renderHook(
+            () => {
+                renders++;
+                return useSearchActions();
+            },
+            { wrapper }
+        );
         search.mockResolvedValue(response());
         await act(async () => result.current.search({ query: "test" }));
         expect(renders).toBe(1);
     });
 
     it("requires a provider", () => {
-        expect(() => renderHook(useHoundSearch)).toThrow("within a HoundSearchProvider");
-        expect(() => renderHook(useHoundSearchState)).toThrow("within a HoundSearchProvider");
-        expect(() => renderHook(useHoundSearchActions)).toThrow("within a HoundSearchProvider");
+        expect(() => renderHook(useSearch)).toThrow("within a SearchProvider");
+        expect(() => renderHook(useSearchState)).toThrow(
+            "within a SearchProvider"
+        );
+        expect(() => renderHook(useSearchActions)).toThrow(
+            "within a SearchProvider"
+        );
     });
 });

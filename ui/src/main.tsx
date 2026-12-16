@@ -1,19 +1,19 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
-import { HoundClientProvider } from "./HoundClientProvider";
-import { HoundConfigProvider } from "./HoundConfigProvider";
-import { HoundSearchProvider } from "./HoundSearchProvider";
+import { ClientProvider } from "./ClientProvider";
+import { ConfigProvider } from "./ConfigProvider";
+import { SearchProvider } from "./SearchProvider";
 import "./main.scss";
 
 createRoot(document.getElementById("root")!).render(
     <StrictMode>
-        <HoundClientProvider>
-            <HoundConfigProvider>
-                <HoundSearchProvider>
+        <ClientProvider>
+            <ConfigProvider>
+                <SearchProvider>
                     <App />
-                </HoundSearchProvider>
-            </HoundConfigProvider>
-        </HoundClientProvider>
+                </SearchProvider>
+            </ConfigProvider>
+        </ClientProvider>
     </StrictMode>
 );

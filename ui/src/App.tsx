@@ -1,10 +1,10 @@
 import { toJsonString } from "@bufbuild/protobuf";
 import styles from "./App.module.scss";
 import { GetConfigResponseSchema } from "./gen/hound_pb";
-import { useHoundConfig } from "./useHoundConfig";
+import { useConfig } from "./useConfig";
 
 function App() {
-    const { config } = useHoundConfig();
+    const { config } = useConfig();
     return (
         <>
             <h1>Config</h1>

@@ -1,17 +1,17 @@
 import { cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { createHoundClient } from "./client";
-import { HoundClientProvider } from "./HoundClientProvider";
-import { useHoundClient } from "./useHoundClient";
+import { createClient } from "./client";
+import { ClientProvider } from "./ClientProvider";
+import { useClient } from "./useClient";
 
 afterEach(cleanup);
 
-describe("HoundClientProvider", () => {
+describe("ClientProvider", () => {
     it("shares the default client and preserves it across renders", () => {
         const { result, rerender } = renderHook(
-            () => [useHoundClient(), useHoundClient()],
-            { wrapper: HoundClientProvider },
+            () => [useClient(), useClient()],
+            { wrapper: ClientProvider }
         );
         const client = result.current[0];
         expect(client).toBeDefined();
@@ -23,33 +23,33 @@ describe("HoundClientProvider", () => {
     });
 
     it("uses the injected client and follows changes to it", () => {
-        let client = createHoundClient("https://first.example");
+        let client = createClient("https://first.example");
         const wrapper = ({ children }: { children: ReactNode }) => (
-            <HoundClientProvider client={client}>{children}</HoundClientProvider>
+            <ClientProvider client={client}>{children}</ClientProvider>
         );
-        const { result, rerender } = renderHook(useHoundClient, { wrapper });
+        const { result, rerender } = renderHook(useClient, { wrapper });
         expect(result.current).toBe(client);
 
-        client = createHoundClient("https://second.example");
+        client = createClient("https://second.example");
         rerender();
         expect(result.current).toBe(client);
     });
 
     it("uses the nearest provider", () => {
-        const outer = createHoundClient("https://outer.example");
-        const inner = createHoundClient("https://inner.example");
+        const outer = createClient("https://outer.example");
+        const inner = createClient("https://inner.example");
         const wrapper = ({ children }: { children: ReactNode }) => (
-            <HoundClientProvider client={outer}>
-                <HoundClientProvider client={inner}>{children}</HoundClientProvider>
-            </HoundClientProvider>
+            <ClientProvider client={outer}>
+                <ClientProvider client={inner}>{children}</ClientProvider>
+            </ClientProvider>
         );
-        const { result } = renderHook(useHoundClient, { wrapper });
+        const { result } = renderHook(useClient, { wrapper });
         expect(result.current).toBe(inner);
     });
 
     it("throws a descriptive error outside the provider", () => {
-        expect(() => renderHook(useHoundClient)).toThrow(
-            "useHoundClient must be used within a HoundClientProvider",
+        expect(() => renderHook(useClient)).toThrow(
+            "useClient must be used within a ClientProvider"
         );
     });
 });

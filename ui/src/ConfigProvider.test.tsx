@@ -3,13 +3,13 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createHoundClient } from "./client";
-import type { HoundClient } from "./client";
-import { GetConfigResponseSchema } from "./gen/hound_pb";
+import type { Client } from "./client";
+import { createClient } from "./client";
+import { ClientProvider } from "./ClientProvider";
+import { ConfigProvider } from "./ConfigProvider";
 import type { GetConfigResponse } from "./gen/hound_pb";
-import { HoundClientProvider } from "./HoundClientProvider";
-import { HoundConfigProvider } from "./HoundConfigProvider";
-import { useHoundConfig } from "./useHoundConfig";
+import { GetConfigResponseSchema } from "./gen/hound_pb";
+import { useConfig } from "./useConfig";
 import { useRepos } from "./useRepos";
 
 afterEach(cleanup);
@@ -17,17 +17,20 @@ afterEach(cleanup);
 function deferred() {
     let resolve!: (value: GetConfigResponse) => void;
     let reject!: (error: unknown) => void;
-    const promise = new Promise<GetConfigResponse>((res, rej) => { resolve = res; reject = rej; });
+    const promise = new Promise<GetConfigResponse>((res, rej) => {
+        resolve = res;
+        reject = rej;
+    });
     return { promise, resolve, reject };
 }
 
 function setup() {
-    const getConfig = vi.fn<HoundClient["getConfig"]>();
-    const client = { ...createHoundClient(), getConfig };
+    const getConfig = vi.fn<Client["getConfig"]>();
+    const client = { ...createClient(), getConfig };
     const wrapper = ({ children }: { children: ReactNode }) => (
-        <HoundClientProvider client={client}>
-            <HoundConfigProvider>{children}</HoundConfigProvider>
-        </HoundClientProvider>
+        <ClientProvider client={client}>
+            <ConfigProvider>{children}</ConfigProvider>
+        </ClientProvider>
     );
     return { getConfig, wrapper };
 }
@@ -37,15 +40,20 @@ const config = create(GetConfigResponseSchema, {
     repos: [{ name: "hound", displayName: "Hound" }, { name: "other" }],
 });
 
-describe("HoundConfigProvider", () => {
+describe("ConfigProvider", () => {
     it("loads shared config, exposes repository lookups, and synchronizes the title", async () => {
         document.title = "Initial";
         const { getConfig, wrapper } = setup();
         const request = deferred();
         getConfig.mockReturnValue(request.promise);
-        const { result, unmount } = renderHook(() => ({
-            config: useHoundConfig(), repos: useRepos(), another: useHoundConfig(),
-        }), { wrapper });
+        const { result, unmount } = renderHook(
+            () => ({
+                config: useConfig(),
+                repos: useRepos(),
+                another: useConfig(),
+            }),
+            { wrapper }
+        );
         expect(result.current.config.isLoading).toBe(true);
         expect(result.current.config.config).toBeUndefined();
         expect(result.current.repos.repos).toEqual([]);
@@ -67,7 +75,9 @@ describe("HoundConfigProvider", () => {
 
     it("treats an empty repository list as a successful response", async () => {
         const { getConfig, wrapper } = setup();
-        getConfig.mockResolvedValue(create(GetConfigResponseSchema, { title: "Empty" }));
+        getConfig.mockResolvedValue(
+            create(GetConfigResponseSchema, { title: "Empty" })
+        );
         const { result } = renderHook(useRepos, { wrapper });
         await waitFor(() => expect(result.current.isLoading).toBe(false));
         expect(result.current.error).toBeUndefined();
@@ -78,7 +88,7 @@ describe("HoundConfigProvider", () => {
         const { getConfig, wrapper } = setup();
         const error = new ConnectError("Unavailable", Code.Unavailable);
         getConfig.mockRejectedValueOnce(error).mockResolvedValueOnce(config);
-        const { result } = renderHook(useHoundConfig, { wrapper });
+        const { result } = renderHook(useConfig, { wrapper });
         await waitFor(() => expect(result.current.error).toBe(error));
         expect(result.current.isLoading).toBe(false);
         act(() => result.current.refresh());
@@ -89,8 +99,10 @@ describe("HoundConfigProvider", () => {
     it("retains successful config during refresh and on refresh failure", async () => {
         const { getConfig, wrapper } = setup();
         const request = deferred();
-        getConfig.mockResolvedValueOnce(config).mockReturnValueOnce(request.promise);
-        const { result } = renderHook(useHoundConfig, { wrapper });
+        getConfig
+            .mockResolvedValueOnce(config)
+            .mockReturnValueOnce(request.promise);
+        const { result } = renderHook(useConfig, { wrapper });
         await waitFor(() => expect(result.current.config).toBe(config));
         act(() => result.current.refresh());
         expect(result.current.isLoading).toBe(true);
@@ -104,13 +116,17 @@ describe("HoundConfigProvider", () => {
     it("aborts superseded requests and ignores their responses", async () => {
         const { getConfig, wrapper } = setup();
         const first = deferred();
-        getConfig.mockReturnValueOnce(first.promise).mockResolvedValueOnce(config);
-        const { result, unmount } = renderHook(useHoundConfig, { wrapper });
+        getConfig
+            .mockReturnValueOnce(first.promise)
+            .mockResolvedValueOnce(config);
+        const { result, unmount } = renderHook(useConfig, { wrapper });
         const firstSignal = getConfig.mock.calls[0][1]?.signal;
         act(() => result.current.refresh());
         await waitFor(() => expect(result.current.config).toBe(config));
         expect(firstSignal?.aborted).toBe(true);
-        await act(async () => first.resolve(create(GetConfigResponseSchema, { title: "Stale" })));
+        await act(async () =>
+            first.resolve(create(GetConfigResponseSchema, { title: "Stale" }))
+        );
         expect(result.current.config).toBe(config);
         unmount();
         expect(getConfig.mock.calls[1][1]?.signal?.aborted).toBe(true);
@@ -119,21 +135,29 @@ describe("HoundConfigProvider", () => {
     it("discards configuration when the RPC client changes", async () => {
         const first = deferred();
         const second = deferred();
-        const firstClient = { ...createHoundClient(), getConfig: vi.fn().mockReturnValue(first.promise) };
-        const secondClient = { ...createHoundClient(), getConfig: vi.fn().mockReturnValue(second.promise) };
+        const firstClient = {
+            ...createClient(),
+            getConfig: vi.fn().mockReturnValue(first.promise),
+        };
+        const secondClient = {
+            ...createClient(),
+            getConfig: vi.fn().mockReturnValue(second.promise),
+        };
         let client = firstClient;
         const wrapper = ({ children }: { children: ReactNode }) => (
-            <HoundClientProvider client={client}>
-                <HoundConfigProvider>{children}</HoundConfigProvider>
-            </HoundClientProvider>
+            <ClientProvider client={client}>
+                <ConfigProvider>{children}</ConfigProvider>
+            </ClientProvider>
         );
-        const { result, rerender } = renderHook(useHoundConfig, { wrapper });
+        const { result, rerender } = renderHook(useConfig, { wrapper });
         await act(async () => first.resolve(config));
         client = secondClient;
         rerender();
         expect(result.current.config).toBeUndefined();
         expect(result.current.isLoading).toBe(true);
-        const replacement = create(GetConfigResponseSchema, { title: "Another server" });
+        const replacement = create(GetConfigResponseSchema, {
+            title: "Another server",
+        });
         await act(async () => second.resolve(replacement));
         expect(result.current.config).toBe(replacement);
         expect(document.title).toBe(replacement.title);
@@ -142,14 +166,17 @@ describe("HoundConfigProvider", () => {
     it("loads successfully under StrictMode effect replay", async () => {
         const { getConfig, wrapper } = setup();
         getConfig.mockResolvedValue(config);
-        const { result } = renderHook(useHoundConfig, { wrapper, reactStrictMode: true });
+        const { result } = renderHook(useConfig, {
+            wrapper,
+            reactStrictMode: true,
+        });
         await waitFor(() => expect(result.current.config).toBe(config));
         expect(result.current.error).toBeUndefined();
         expect(getConfig.mock.calls[0][1]?.signal?.aborted).toBe(true);
     });
 
     it("requires a configuration provider for both hooks", () => {
-        expect(() => renderHook(useHoundConfig)).toThrow("within a HoundConfigProvider");
-        expect(() => renderHook(useRepos)).toThrow("within a HoundConfigProvider");
+        expect(() => renderHook(useConfig)).toThrow("within a ConfigProvider");
+        expect(() => renderHook(useRepos)).toThrow("within a ConfigProvider");
     });
 });
