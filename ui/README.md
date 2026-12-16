@@ -139,3 +139,31 @@ clearing errors while retaining any successfully loaded exclusions for that repo
 Normal rerenders do not refetch. Changing repositories or RPC clients discards
 previous data and errors and starts a fresh request. Disabling the hook or
 unmounting aborts pending work, and superseded responses are ignored.
+
+## Repository updates
+
+```ts
+import { useRepoUpdate } from "./useRepoUpdate";
+
+const { update, isPending, error, updated } = useRepoUpdate();
+await update(["hound"]);
+// Call update() or update([]) explicitly to request all indexed repositories.
+```
+
+The hook requires `HoundClientProvider`. It sends no RPC on mount or rerender.
+`update(repos)` snapshots and deduplicates repository names, clears previous results
+and errors, and exposes `isPending` until the request settles. Each hook instance
+allows one pending request; overlapping calls are ignored, including calls with
+different repository lists. Disable the update control while `isPending` is true.
+
+`updated` is undefined before success and contains the RPC's per-repository boolean
+results afterward. True means the update request was accepted; false means it was
+not accepted. Neither indicates completed indexing. An empty result map is still
+a successful response. Search results, configuration, and exclusions are not
+automatically refreshed.
+
+Failures are typed Connect errors in `error`; the action promise resolves after
+handling the failure. Retry explicitly by calling `update(repos)` again. There are
+no automatic retries. Client replacement resets state; replacement and unmounting
+abort the client request and ignore late responses. Aborting a request does not
+undo an update the server may already have accepted.
