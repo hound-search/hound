@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import type { ConnectError } from "@connectrpc/connect";
 import type { GetConfigResponse } from "./gen/hound_pb";
 
-export type HoundConfigState = {
+export type ConfigState = {
     config: GetConfigResponse | undefined;
     isLoading: boolean;
     error: ConnectError | undefined;
@@ -10,12 +10,12 @@ export type HoundConfigState = {
     refresh: () => void;
 };
 
-export const HoundConfigContext = createContext<HoundConfigState | undefined>(undefined);
+export const ConfigContext = createContext<ConfigState | undefined>(undefined);
 
-export function useHoundConfig(): HoundConfigState {
-    const state = useContext(HoundConfigContext);
+export function useConfig(): ConfigState {
+    const state = useContext(ConfigContext);
     if (state === undefined) {
-        throw new Error("useHoundConfig must be used within a HoundConfigProvider");
+        throw new Error("useConfig must be used within a ConfigProvider");
     }
     return state;
 }
