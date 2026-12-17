@@ -125,7 +125,9 @@ func (s *Server) ServeWithIndex(
 
 	api.Setup(m, idx, s.cfg.ResultLimit)
 	if s.cfg.EnableMCP {
-		mcpserver.Setup(m, idx)
+		if err := mcpserver.Setup(m, idx); err != nil {
+			return err
+		}
 	}
 
 	rpc := connect.NewServer()

@@ -154,18 +154,26 @@ type ReindexResult struct {
 }
 
 // Handler returns an http.Handler serving the MCP endpoint for the given searchers.
-func Handler(idx map[string]*searcher.Searcher) http.Handler {
-	srv := (&Server{idx: idx}).newServer()
+func Handler(idx map[string]*searcher.Searcher) (http.Handler, error) {
+	srv, err := (&Server{idx: idx}).newServer()
+	if err != nil {
+		return nil, err
+	}
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
 		return srv
 	}, &mcp.StreamableHTTPOptions{
 		SessionTimeout: sessionIdleTimeout,
-	})
+	}), nil
 }
 
 // Setup mounts the MCP endpoint on the given mux.
-func Setup(m *http.ServeMux, idx map[string]*searcher.Searcher) {
-	m.Handle(Path, Handler(idx))
+func Setup(m *http.ServeMux, idx map[string]*searcher.Searcher) error {
+	handler, err := Handler(idx)
+	if err != nil {
+		return fmt.Errorf("setting up MCP server: %w", err)
+	}
+	m.Handle(Path, handler)
+	return nil
 }
 
 func (s *Server) instructions() string {
@@ -181,7 +189,7 @@ func (s *Server) instructions() string {
 	}, "\n")
 }
 
-func (s *Server) newServer() *mcp.Server {
+func (s *Server) newServer() (*mcp.Server, error) {
 	srv := mcp.NewServer(&mcp.Implementation{
 		Name:    "hound",
 		Title:   "Hound code search",
@@ -192,42 +200,52 @@ func (s *Server) newServer() *mcp.Server {
 
 	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false), IdempotentHint: true}
 
-	mcp.AddTool(srv, &mcp.Tool{
+	if err := addTool(srv, &mcp.Tool{
 		Name:        "search",
 		Title:       "Search code",
 		Description: "Regular-expression search across the indexed repositories. Returns matching lines with line numbers and surrounding context, grouped by repository and file. Syntax: RE2 (" + re2SyntaxURL + "). Tips: set literal=true for exact text containing special characters; use files to restrict by path (e.g. \\.py$); use repos to restrict to specific repositories.",
 		Annotations: ro,
-	}, s.search)
+	}, s.search); err != nil {
+		return nil, err
+	}
 
-	mcp.AddTool(srv, &mcp.Tool{
+	if err := addTool(srv, &mcp.Tool{
 		Name:        "list_repos",
 		Title:       "List repositories",
 		Description: "List every indexed repository with its name, source url, vcs, indexed revision and index time.",
 		Annotations: ro,
-	}, s.listRepos)
+	}, s.listRepos); err != nil {
+		return nil, err
+	}
 
-	mcp.AddTool(srv, &mcp.Tool{
+	if err := addTool(srv, &mcp.Tool{
 		Name:        "list_files",
 		Title:       "List files",
 		Description: "List the indexed file paths of one repository, optionally filtered by a regular expression on the path. Useful for locating a file by name.",
 		Annotations: ro,
-	}, s.listFiles)
+	}, s.listFiles); err != nil {
+		return nil, err
+	}
 
-	mcp.AddTool(srv, &mcp.Tool{
+	if err := addTool(srv, &mcp.Tool{
 		Name:        "read_file",
 		Title:       "Read file",
 		Description: "Return the contents of an indexed file (as of the last index), optionally limited to a line range.",
 		Annotations: ro,
-	}, s.readFile)
+	}, s.readFile); err != nil {
+		return nil, err
+	}
 
-	mcp.AddTool(srv, &mcp.Tool{
+	if err := addTool(srv, &mcp.Tool{
 		Name:        "reindex",
 		Title:       "Reindex repositories",
 		Description: "Ask hound to re-scan repositories for changes now instead of waiting for the next poll. Returns immediately; the index swaps in once the rebuild finishes. Only works for repositories configured with enable-push-updates.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false), IdempotentHint: true},
-	}, s.reindex)
+	}, s.reindex); err != nil {
+		return nil, err
+	}
 
-	return srv
+	return srv, nil
 }
 
 func (s *Server) repoNames() []string {
