@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "./client";
@@ -68,12 +68,16 @@ describe("useRepoExclusions", () => {
 
     it("returns an empty array before loading and for an empty successful response", async () => {
         const { getExclusions, wrapper } = setup();
-        getExclusions.mockResolvedValue(create(GetExclusionsResponseSchema));
+        const pending = deferred();
+        getExclusions.mockReturnValue(pending.promise);
         const { result } = renderHook(() => useRepoExclusions("hound"), {
             wrapper,
         });
         expect(result.current.exclusions).toEqual([]);
-        await waitFor(() => expect(result.current.isLoading).toBe(false));
+        await act(async () =>
+            pending.resolve(create(GetExclusionsResponseSchema))
+        );
+        expect(result.current.isLoading).toBe(false);
         expect(result.current.exclusions).toEqual([]);
         expect(result.current.error).toBeUndefined();
     });
@@ -81,14 +85,16 @@ describe("useRepoExclusions", () => {
     it("exposes typed errors and retries through refresh", async () => {
         const { getExclusions, wrapper } = setup();
         const error = new ConnectError("unknown repo", Code.NotFound);
+        const initial = deferred();
         const pending = deferred();
         getExclusions
-            .mockRejectedValueOnce(error)
+            .mockReturnValueOnce(initial.promise)
             .mockReturnValueOnce(pending.promise);
         const { result } = renderHook(() => useRepoExclusions("hound"), {
             wrapper,
         });
-        await waitFor(() => expect(result.current.error).toBe(error));
+        await act(async () => initial.reject(error));
+        expect(result.current.error).toBe(error);
         expect(result.current.isLoading).toBe(false);
         act(() => result.current.refresh());
         expect(result.current.isLoading).toBe(true);
@@ -99,17 +105,17 @@ describe("useRepoExclusions", () => {
 
     it("retains loaded exclusions during refresh and on refresh failure", async () => {
         const { getExclusions, wrapper } = setup();
+        const initial = deferred();
         const pending = deferred();
         getExclusions
-            .mockResolvedValueOnce(response)
+            .mockReturnValueOnce(initial.promise)
             .mockReturnValueOnce(pending.promise);
         const { result, rerender } = renderHook(
             () => useRepoExclusions("hound"),
             { wrapper }
         );
-        await waitFor(() =>
-            expect(result.current.exclusions).toBe(response.exclusions)
-        );
+        await act(async () => initial.resolve(response));
+        expect(result.current.exclusions).toBe(response.exclusions);
         const refresh = result.current.refresh;
         rerender();
         expect(getExclusions).toHaveBeenCalledTimes(1);
@@ -127,10 +133,11 @@ describe("useRepoExclusions", () => {
         const { getExclusions, wrapper } = setup();
         const first = deferred();
         const second = deferred();
+        const third = deferred();
         getExclusions
             .mockReturnValueOnce(first.promise)
             .mockReturnValueOnce(second.promise)
-            .mockResolvedValueOnce(response);
+            .mockReturnValueOnce(third.promise);
         const { result, rerender } = renderHook(
             ({ repo }) => useRepoExclusions(repo),
             {
@@ -140,9 +147,8 @@ describe("useRepoExclusions", () => {
         );
         act(() => result.current.refresh());
         rerender({ repo: "b" });
-        await waitFor(() =>
-            expect(result.current.exclusions).toBe(response.exclusions)
-        );
+        await act(async () => third.resolve(response));
+        expect(result.current.exclusions).toBe(response.exclusions);
         await act(async () => {
             first.resolve(create(GetExclusionsResponseSchema));
             second.reject(new Error("stale"));
@@ -155,9 +161,10 @@ describe("useRepoExclusions", () => {
 
     it("clears previous data on repository changes and disables pending requests", async () => {
         const { getExclusions, wrapper } = setup();
+        const initial = deferred();
         const pending = deferred();
         getExclusions
-            .mockResolvedValueOnce(response)
+            .mockReturnValueOnce(initial.promise)
             .mockReturnValueOnce(pending.promise);
         const { result, rerender } = renderHook(
             ({ repo }) => useRepoExclusions(repo),
@@ -166,9 +173,8 @@ describe("useRepoExclusions", () => {
                 initialProps: { repo: "a" },
             }
         );
-        await waitFor(() =>
-            expect(result.current.exclusions).toBe(response.exclusions)
-        );
+        await act(async () => initial.resolve(response));
+        expect(result.current.exclusions).toBe(response.exclusions);
         rerender({ repo: "b" });
         expect(result.current.exclusions).toEqual([]);
         expect(result.current.isLoading).toBe(true);
@@ -188,16 +194,16 @@ describe("useRepoExclusions", () => {
                 {children}
             </ClientProvider>
         );
-        first.getExclusions.mockResolvedValue(response);
+        const initial = deferred();
+        first.getExclusions.mockReturnValue(initial.promise);
         const pending = deferred();
         second.getExclusions.mockReturnValue(pending.promise);
         const { result, rerender } = renderHook(
             () => useRepoExclusions("hound"),
             { wrapper }
         );
-        await waitFor(() =>
-            expect(result.current.exclusions).toBe(response.exclusions)
-        );
+        await act(async () => initial.resolve(response));
+        expect(result.current.exclusions).toBe(response.exclusions);
         client = second.client;
         rerender();
         expect(result.current.exclusions).toEqual([]);
