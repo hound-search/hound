@@ -66,7 +66,10 @@ func setupFiles(t *testing.T, files map[string]string) *fixture {
 	}
 	t.Cleanup(func() { _ = sr.Close() })
 
-	server := (&Server{idx: map[string]*searcher.Searcher{"demo": sr}}).newServer()
+	server, err := (&Server{idx: map[string]*searcher.Searcher{"demo": sr}}).newServer()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	ct, st := mcp.NewInMemoryTransports()
 	ctx := context.Background()
