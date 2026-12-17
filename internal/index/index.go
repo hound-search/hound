@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -144,7 +145,7 @@ func (n *Index) Files() []string {
 
 // ReadFile returns the contents of an indexed file, as it was at index time.
 // The name is confined to the index: absolute paths and paths that escape
-// via ".." return os.ErrNotExist.
+// via "..", or files not accepted into the index, return os.ErrNotExist.
 func (n *Index) ReadFile(name string) ([]byte, error) {
 	rel := filepath.Clean(filepath.FromSlash(name))
 	if rel == "." || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
@@ -153,6 +154,16 @@ func (n *Index) ReadFile(name string) ([]byte, error) {
 
 	n.lck.RLock()
 	defer n.lck.RUnlock()
+
+	// Raw copies may exist even when the index writer rejected the file.
+	// The index's sorted filename table is the authority for readable files.
+	num := n.idx.NumNames()
+	i := sort.Search(num, func(i int) bool {
+		return n.idx.Name(uint32(i)) >= rel
+	})
+	if i == num || n.idx.Name(uint32(i)) != rel {
+		return nil, os.ErrNotExist
+	}
 
 	r, err := os.Open(filepath.Join(n.Ref.dir, "raw", rel))
 	if err != nil {

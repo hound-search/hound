@@ -166,7 +166,7 @@ func TestSearch(t *testing.T) {
 		t.Fatalf("unexpected file match: %+v", m)
 	}
 
-	text, _ = f.call(t, "search", map[string]any{"query": "HELPER", "ignore_case": true, "files": `\.go$`, "context": 0}, &res)
+	_, _ = f.call(t, "search", map[string]any{"query": "HELPER", "ignore_case": true, "files": `\.go$`, "context": 0}, &res)
 	if len(res.Results[0].Files[0].Matches[0].Before) != 0 {
 		t.Fatalf("expected no context lines")
 	}
