@@ -36,10 +36,19 @@ type fixture struct {
 // no network or git is needed) and connect an in-memory MCP client.
 func setup(t *testing.T) *fixture {
 	t.Helper()
+	return setupFiles(t, nil)
+}
+
+func setupFiles(t *testing.T, files map[string]string) *fixture {
+	t.Helper()
 	src := t.TempDir()
 	write(t, filepath.Join(src, "main.go"), "package main\n\nfunc main() {\n\tprintln(\"hello hound\")\n}\n")
 	write(t, filepath.Join(src, "lib", "util.go"), "package lib\n\n// Helper does things.\nfunc Helper() {}\n")
 	write(t, filepath.Join(src, "image.bin"), "\xff\xfe\x00binary")
+
+	for name, content := range files {
+		write(t, filepath.Join(src, name), content)
+	}
 
 	push := true
 	repo := &config.Repo{
@@ -87,6 +96,26 @@ func (f *fixture) call(t *testing.T, name string, args map[string]any, out any) 
 			b.WriteString(tc.Text)
 		}
 	}
+	if !res.IsError {
+		if len(res.Content) != 1 {
+			t.Fatalf("%s: expected one JSON text block, got %d", name, len(res.Content))
+		}
+		var textValue, structuredValue any
+		if err := json.Unmarshal([]byte(b.String()), &textValue); err != nil {
+			t.Fatalf("%s: text fallback is not JSON: %v", name, err)
+		}
+		raw, err := json.Marshal(res.StructuredContent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, &structuredValue); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(textValue, structuredValue) {
+			t.Fatalf("%s: text and structured content differ", name)
+		}
+	}
+
 	if out != nil && !res.IsError {
 		// Zero the destination so fields omitted from this result do not
 		// keep values from a previous call.
@@ -129,9 +158,6 @@ func TestSearch(t *testing.T) {
 	if isErr {
 		t.Fatalf("search error: %s", text)
 	}
-	if !strings.Contains(text, "### main.go") || !strings.Contains(text, "> 4  \tprintln(\"hello hound\")") {
-		t.Fatalf("unexpected search text:\n%s", text)
-	}
 	if len(res.Results) != 1 || res.Results[0].Repo != "demo" || res.Results[0].FilesWithMatches != 1 {
 		t.Fatalf("unexpected structured result: %+v", res)
 	}
@@ -141,20 +167,17 @@ func TestSearch(t *testing.T) {
 	}
 
 	text, _ = f.call(t, "search", map[string]any{"query": "HELPER", "ignore_case": true, "files": `\.go$`, "context": 0}, &res)
-	if !strings.Contains(text, "### lib/util.go") || strings.Contains(text, "  3  ") {
-		t.Fatalf("unexpected search text:\n%s", text)
-	}
 	if len(res.Results[0].Files[0].Matches[0].Before) != 0 {
 		t.Fatalf("expected no context lines")
 	}
 
-	text, _ = f.call(t, "search", map[string]any{"query": "println(", "literal": true}, nil)
-	if !strings.Contains(text, "### main.go") {
+	text, _ = f.call(t, "search", map[string]any{"query": "println(", "literal": true}, &res)
+	if len(res.Results) != 1 || res.Results[0].Files[0].Path != "main.go" {
 		t.Fatalf("literal search failed:\n%s", text)
 	}
 
 	text, _ = f.call(t, "search", map[string]any{"query": "nothing-here-xyz"}, &res)
-	if !strings.HasPrefix(text, "No matches") || len(res.Results) != 0 {
+	if len(res.Results) != 0 {
 		t.Fatalf("expected no matches, got:\n%s", text)
 	}
 
@@ -218,9 +241,14 @@ func TestSearchErrorHidesPaths(t *testing.T) {
 
 func TestListFiles(t *testing.T) {
 	f := setup(t)
+	var repos ListReposResult
+	f.call(t, "list_repos", map[string]any{}, &repos)
 
 	var res ListFilesResult
 	text, _ := f.call(t, "list_files", map[string]any{"repo": "demo"}, &res)
+	if res.Rev == "" || res.Rev != repos.Repos[0].Rev {
+		t.Fatalf("list_files revision = %q, want %q", res.Rev, repos.Repos[0].Rev)
+	}
 	if res.Total != 2 || strings.Join(res.Files, ",") != "lib/util.go,main.go" || res.Truncated {
 		t.Fatalf("list_files: %+v\n%s", res, text)
 	}
@@ -242,10 +270,7 @@ func TestReadFile(t *testing.T) {
 	f := setup(t)
 
 	var res ReadFileResult
-	text, _ := f.call(t, "read_file", map[string]any{"repo": "demo", "path": "main.go", "start_line": 3, "end_line": 4}, &res)
-	if !strings.Contains(text, "3  func main() {") || strings.Contains(text, "package main") {
-		t.Fatalf("read_file text:\n%s", text)
-	}
+	_, _ = f.call(t, "read_file", map[string]any{"repo": "demo", "path": "main.go", "start_line": 3, "end_line": 4}, &res)
 	if res.TotalLines != 5 || res.StartLine != 3 || res.EndLine != 4 || res.Content != "func main() {\n\tprintln(\"hello hound\")" {
 		t.Fatalf("read_file structured: %+v", res)
 	}
@@ -273,7 +298,31 @@ func TestReindex(t *testing.T) {
 
 	var res ReindexResult
 	text, _ := f.call(t, "reindex", map[string]any{}, &res)
-	if !strings.Contains(text, "Reindex queued for: demo") || strings.Join(res.Queued, ",") != "demo" || len(res.Refused) != 0 {
+	if strings.Join(res.Queued, ",") != "demo" || len(res.Refused) != 0 {
 		t.Fatalf("reindex: %+v\n%s", res, text)
+	}
+}
+
+func TestOutputLimits(t *testing.T) {
+	line := "needle " + strings.Repeat("x", 100) + "\n"
+	f := setupFiles(t, map[string]string{
+		"large-a.txt": strings.Repeat(line, 1500),
+		"large-b.txt": strings.Repeat(line, 1500),
+		"read.txt":    strings.Repeat("read "+strings.Repeat("x", 100)+"\n", 6000),
+	})
+
+	var search SearchResult
+	_, isErr := f.call(t, "search", map[string]any{"query": "needle", "context": 0, "max_matches": 5000}, &search)
+	if isErr || len(search.Results) != 1 || len(search.Results[0].Files) != 1 || len(search.Notes) == 0 {
+		t.Fatalf("expected limited search with notes: error=%v results=%d notes=%v", isErr, len(search.Results), search.Notes)
+	}
+
+	var file ReadFileResult
+	_, isErr = f.call(t, "read_file", map[string]any{"repo": "demo", "path": "read.txt"}, &file)
+	if isErr || !file.Truncated || file.EndLine >= file.TotalLines || file.EndLine < 1 {
+		t.Fatalf("expected truncated read: error=%v truncated=%v end=%d total=%d", isErr, file.Truncated, file.EndLine, file.TotalLines)
+	}
+	if file.Content != strings.TrimSuffix(strings.Repeat("read "+strings.Repeat("x", 100)+"\n", file.EndLine), "\n") {
+		t.Fatal("truncated content does not match the returned line range")
 	}
 }
