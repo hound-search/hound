@@ -1,4 +1,5 @@
 - [ConfigOptions](#configoptions)
+  * [Repository options](#repository-options)
   * [Git options](#git-options)
   * [SVN options](#svn-options)
   * [URL options](#url-options)
@@ -22,12 +23,19 @@ vcs-config | holds the version control config, default VCS used in Hound is git.
 enable-mcp | serve a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp` for AI agents (unauthenticated; keep it on localhost or behind a proxy) | `false`
 repos | holds the list of repos which are required to be indexed by Hound . Each Repo is added with reponame as a Json Key with options associated with repo as values similar to example provided in `config-example.json` | n/a
 
+## Repository Options
+
+Set these options directly on each entry in `repos`, alongside `url`, outside `vcs-config`.
+
+Option | Description | Default Values
+:------ | :----- | :-----
+ms-between-poll | Polling interval as an integer number of milliseconds. For example, use `600000` for ten minutes; duration strings such as `"10m"` are not supported. | `30000` (30 seconds)
+
 ## Git Options
 List of options associated with git vcs in repos
 
 GitOptions  | Description | Default Values
 :------ | :----- | :-----
-ms-between-poll | time interval to poll the repo url | 30s
 detect-ref    | used to determine branch |  master branch 
 ref | used to provide reference for the branch for repo| n/a
 

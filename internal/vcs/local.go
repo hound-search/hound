@@ -3,7 +3,6 @@ package vcs
 import (
 	"crypto/sha1"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -27,7 +26,7 @@ func newLocal(b []byte) (Driver, error) {
 	d := LocalDriver{}
 
 	if b != nil {
-		if err := json.Unmarshal(b, &d); err != nil {
+		if err := unmarshalConfig("local", b, &d); err != nil {
 			return nil, err
 		}
 	}

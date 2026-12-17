@@ -2,7 +2,6 @@ package vcs
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"log"
 	"os/exec"
@@ -38,7 +37,7 @@ func newGit(b []byte) (Driver, error) {
 	var d GitDriver
 
 	if b != nil {
-		if err := json.Unmarshal(b, &d); err != nil {
+		if err := unmarshalConfig("git", b, &d); err != nil {
 			return nil, err
 		}
 	}

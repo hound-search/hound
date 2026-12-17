@@ -3,8 +3,11 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
+
+	"github.com/hound-search/hound/internal/configjson"
 )
 
 const (
@@ -200,8 +203,12 @@ func (c *Config) LoadFromFile(filename string) error {
 	}
 	defer func() { _ = r.Close() }()
 
-	if err := json.NewDecoder(r).Decode(c); err != nil {
+	warning, err := configjson.Decode(r, c)
+	if err != nil {
 		return err
+	}
+	if warning != nil {
+		log.Printf("WARNING: config %q: %v", filename, warning)
 	}
 
 	if c.Title == "" {

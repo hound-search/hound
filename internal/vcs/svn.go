@@ -2,7 +2,6 @@ package vcs
 
 import (
 	"bytes"
-	"encoding/json"
 	"io"
 	"log"
 	"os/exec"
@@ -23,7 +22,7 @@ func newSvn(b []byte) (Driver, error) {
 	var d SVNDriver
 
 	if b != nil {
-		if err := json.Unmarshal(b, &d); err != nil {
+		if err := unmarshalConfig("svn", b, &d); err != nil {
 			return nil, err
 		}
 	}
