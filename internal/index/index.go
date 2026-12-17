@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -127,6 +129,55 @@ func (n *Index) Destroy() error {
 
 func (n *Index) GetDir() string {
 	return n.Ref.dir
+}
+
+// Files returns the names of all files in this index.
+func (n *Index) Files() []string {
+	n.lck.RLock()
+	defer n.lck.RUnlock()
+	num := n.idx.NumNames()
+	files := make([]string, 0, num)
+	for i := 0; i < num; i++ {
+		files = append(files, n.idx.Name(uint32(i)))
+	}
+	return files
+}
+
+// ReadFile returns the contents of an indexed file, as it was at index time.
+// The name is confined to the index: absolute paths and paths that escape
+// via "..", or files not accepted into the index, return os.ErrNotExist.
+func (n *Index) ReadFile(name string) ([]byte, error) {
+	rel := filepath.Clean(filepath.FromSlash(name))
+	if rel == "." || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return nil, os.ErrNotExist
+	}
+
+	n.lck.RLock()
+	defer n.lck.RUnlock()
+
+	// Raw copies may exist even when the index writer rejected the file.
+	// The index's sorted filename table is the authority for readable files.
+	num := n.idx.NumNames()
+	i := sort.Search(num, func(i int) bool {
+		return n.idx.Name(uint32(i)) >= rel
+	})
+	if i == num || n.idx.Name(uint32(i)) != rel {
+		return nil, os.ErrNotExist
+	}
+
+	r, err := os.Open(filepath.Join(n.Ref.dir, "raw", rel))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = r.Close() }()
+
+	g, err := gzip.NewReader(r)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = g.Close() }()
+
+	return io.ReadAll(g)
 }
 
 func toStrings(lines [][]byte) []string {

@@ -2,10 +2,12 @@ package index
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -135,4 +137,51 @@ func TestRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = idx.Close() }()
+}
+
+func TestReadFileRequiresIndexedName(t *testing.T) {
+	src := t.TempDir()
+	files := map[string]string{
+		"a.txt":        "first file\n",
+		"nested/m.txt": "nested file\n",
+		"z.txt":        "last file\n",
+		"rejected.txt": strings.Repeat("x", 3000) + "\n",
+	}
+	for name, content := range files {
+		filename := filepath.Join(src, name)
+		if err := os.MkdirAll(filepath.Dir(filename), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filename, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ref, err := Build(&IndexOptions{}, t.TempDir(), src, url, rev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx, err := ref.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = idx.Close() })
+
+	// Rejection for excessive long lines leaves a valid compressed raw copy.
+	if _, err := os.Stat(filepath.Join(ref.Dir(), "raw", "rejected.txt")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range idx.Files() {
+		if name == "rejected.txt" {
+			t.Fatal("test fixture was unexpectedly indexed")
+		}
+		data, err := idx.ReadFile(filepath.ToSlash(name))
+		if err != nil || string(data) != files[filepath.ToSlash(name)] {
+			t.Fatalf("ReadFile(%q) = %q, %v", name, data, err)
+		}
+	}
+	for _, name := range []string{"rejected.txt", "missing.txt", "zz.txt", "nested", "../a.txt", filepath.Join(src, "a.txt")} {
+		if _, err := idx.ReadFile(name); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("ReadFile(%q) error = %v, want os.ErrNotExist", name, err)
+		}
+	}
 }
