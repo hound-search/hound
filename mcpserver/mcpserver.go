@@ -47,10 +47,6 @@ const (
 	re2SyntaxURL       = "https://github.com/google/re2/wiki/Syntax"
 )
 
-var (
-	boolFalse = false
-)
-
 // Server adapts a set of hound searchers to MCP tools.
 type Server struct {
 	idx map[string]*searcher.Searcher
@@ -194,7 +190,7 @@ func (s *Server) newServer() *mcp.Server {
 		Instructions: s.instructions(),
 	})
 
-	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &boolFalse, IdempotentHint: true}
+	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false), IdempotentHint: true}
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "search",
@@ -228,7 +224,7 @@ func (s *Server) newServer() *mcp.Server {
 		Name:        "reindex",
 		Title:       "Reindex repositories",
 		Description: "Ask hound to re-scan repositories for changes now instead of waiting for the next poll. Returns immediately; the index swaps in once the rebuild finishes. Only works for repositories configured with enable-push-updates.",
-		Annotations: &mcp.ToolAnnotations{DestructiveHint: &boolFalse, OpenWorldHint: &boolFalse, IdempotentHint: true},
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false), IdempotentHint: true},
 	}, s.reindex)
 
 	return srv
