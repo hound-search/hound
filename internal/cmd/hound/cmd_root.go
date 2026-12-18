@@ -1,12 +1,14 @@
 package hound
 
 import (
+	"log/slog"
 	"os"
 	"regexp"
 	"strings"
 
 	"github.com/hound-search/hound/internal/client"
 	"github.com/hound-search/hound/internal/cmd/internal"
+	"github.com/hound-search/hound/internal/cmd/internal/logging"
 	"github.com/hound-search/hound/internal/index"
 	"github.com/kellegous/poop"
 	"github.com/spf13/cobra"
@@ -28,9 +30,11 @@ type rootFlags struct {
 	IgnoreCase      bool
 	ShowStats       bool
 	LikeGrep        bool
+	Logging         logging.Flags
 }
 
 func (f *rootFlags) Register(fs *pflag.FlagSet) {
+	f.Logging.Register(fs)
 	fs.StringVar(
 		&f.Host,
 		"host",
@@ -74,7 +78,9 @@ func (f *rootFlags) Register(fs *pflag.FlagSet) {
 }
 
 func makeRootCmd() *cobra.Command {
-	var flags rootFlags
+	flags := rootFlags{
+		Logging: logging.DefaultFlags().WithLevel(slog.LevelWarn),
+	}
 	cmd := &cobra.Command{
 		Use:   "hound",
 		Short: "Hound is the Hound search client",
@@ -94,6 +100,7 @@ func makeRootCmd() *cobra.Command {
 }
 
 func runRoot(_ *cobra.Command, flags *rootFlags, query string) error {
+	slog.SetDefault(flags.Logging.Logger())
 	// TODO(kellegous): The hound cli used to load a config file from the user's
 	// home directory. It only supported a default host and there were place
 	// holders for it to support custom http headers.
