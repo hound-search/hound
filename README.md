@@ -119,8 +119,22 @@ Currently, Hound does not support TLS as most users simply run Hound behind eith
 
 ## Using Hound from an AI agent (MCP)
 
-With `"enable-mcp": true` in `config.json`, `houndd` serves a [Model Context Protocol](https://modelcontextprotocol.io)
-endpoint at `/mcp` (streamable HTTP). Like the rest of Hound it has no authentication, so keep it on localhost or behind
+Set `"mcp": true` in `config.json` to make `houndd` serve a [Model Context Protocol](https://modelcontextprotocol.io)
+endpoint at `/mcp` (streamable HTTP). To customize the endpoint, use an object:
+
+```json
+"mcp": {
+  "enabled": true,
+  "path": "/mcp"
+}
+```
+
+MCP is disabled when `mcp` is omitted, `null`, or `false`. An empty object (`"mcp": {}`) enables it at `/mcp`;
+`enabled` defaults to `true` and `path` defaults to `/mcp`. Set `enabled` to `false` to disable it.
+The path must be an absolute URL path, such as `/api/mcp`, without a query string or fragment.
+Replace the old `"enable-mcp": true` option with `"mcp": true` or an `mcp` object. If you customize `path`, use that path in your agent's URL below.
+
+Like the rest of Hound it has no authentication, so keep it on localhost or behind
 your proxy. It exposes five tools: `search` (regex search with context, filtered by repos and paths), `list_repos`,
 `list_files`, `read_file` and `reindex`. Every tool returns structured content with a declared output schema.
 

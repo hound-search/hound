@@ -17,7 +17,6 @@ import (
 	"github.com/hound-search/hound/internal/searcher"
 	"github.com/hound-search/hound/internal/ui"
 	"github.com/hound-search/hound/internal/web"
-	"github.com/hound-search/hound/mcpserver"
 	"github.com/kellegous/glue/devmode"
 	"github.com/kellegous/poop"
 	"github.com/spf13/cobra"
@@ -151,8 +150,8 @@ func runRoot(cmd *cobra.Command, flags *rootFlags) error {
 	}
 
 	slog.Info("Running server", "url", "http://"+host)
-	if cfg.EnableMCP {
-		slog.Info("MCP endpoint available", "url", "http://"+host+mcpserver.Path)
+	if mcp := cfg.MCP; mcp.IsEnabled() {
+		slog.Info("MCP endpoint available", "url", "http://"+host+mcp.Path)
 	}
 
 	// Fully enable the web server now that we have indexes

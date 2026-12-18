@@ -30,9 +30,7 @@ import (
 )
 
 const (
-	// Path is where the MCP endpoint is mounted on the hound HTTP server.
-	Path = "/mcp"
-
+	defaultPath        = "/mcp"
 	defaultContext     = 2
 	maxContext         = 20
 	defaultMaxFiles    = 50
@@ -166,13 +164,34 @@ func Handler(idx map[string]*searcher.Searcher) (http.Handler, error) {
 	}), nil
 }
 
+type SetupOptions struct {
+	path string
+}
+
+type SetupOption func(*SetupOptions)
+
+func WithPath(path string) SetupOption {
+	return func(o *SetupOptions) {
+		o.path = path
+	}
+}
+
 // Setup mounts the MCP endpoint on the given mux.
-func Setup(m *http.ServeMux, idx map[string]*searcher.Searcher) error {
+func Setup(
+	m *http.ServeMux,
+	idx map[string]*searcher.Searcher,
+	opts ...SetupOption,
+) error {
+	o := SetupOptions{path: defaultPath}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
 	handler, err := Handler(idx)
 	if err != nil {
 		return fmt.Errorf("setting up MCP server: %w", err)
 	}
-	m.Handle(Path, handler)
+	m.Handle(o.path, handler)
 	return nil
 }
 
