@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+
+	"github.com/kellegous/poop"
 )
 
 const (
@@ -66,11 +68,7 @@ type Config struct {
 	HealthCheckURI        string                    `json:"health-check-uri"`
 	VCSConfigMessages     map[string]*SecretMessage `json:"vcs-config"`
 	ResultLimit           int                       `json:"result-limit"`
-
-	// EnableMCP serves a Model Context Protocol endpoint at /mcp so AI
-	// agents can search the index. Off by default because the endpoint
-	// is unauthenticated, like the rest of hound.
-	EnableMCP bool `json:"enable-mcp"`
+	MCP                   *MCP                      `json:"mcp"`
 }
 
 // SecretMessage is just like json.RawMessage but it will not
@@ -218,6 +216,10 @@ func (c *Config) LoadFromFile(filename string) error {
 			return err
 		}
 		c.DbPath = path
+	}
+
+	if err := c.MCP.validate(); err != nil {
+		return poop.Chain(err)
 	}
 
 	for _, repo := range c.Repos {

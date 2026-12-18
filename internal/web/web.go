@@ -124,8 +124,12 @@ func (s *Server) ServeWithIndex(
 	m.Handle("/", assets)
 
 	api.Setup(m, idx, s.cfg.ResultLimit)
-	if s.cfg.EnableMCP {
-		if err := mcpserver.Setup(m, idx); err != nil {
+	if mcp := s.cfg.MCP; mcp.IsEnabled() {
+		if err := mcpserver.Setup(
+			m,
+			idx,
+			mcpserver.WithPath(mcp.Path),
+		); err != nil {
 			return err
 		}
 	}

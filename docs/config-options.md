@@ -1,4 +1,5 @@
 - [ConfigOptions](#configoptions)
+  * [MCP options](#mcp-options)
   * [Git options](#git-options)
   * [SVN options](#svn-options)
   * [URL options](#url-options)
@@ -19,8 +20,28 @@ dbpath | Directory where Hound stores repository checkouts and search indexes. R
 title | Title used for the application | Hound
 url-pattern | composed of base url and anchor values in form of key value pairs | n/a
 vcs-config | holds the version control config, default VCS used in Hound is git.Other options for VCS are svn,mercurial,bitbucket,hg, etc.Refer to `config-example.json` to get the list of vcs and usage. Below tables provide detailed options list of each type of vcs | git
-enable-mcp | serve a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp` for AI agents (unauthenticated; keep it on localhost or behind a proxy) | `false`
+mcp | configure a [Model Context Protocol](https://modelcontextprotocol.io) endpoint for AI agents; see [MCP options](#mcp-options) (unauthenticated; keep it on localhost or behind a proxy) | `null` (disabled)
 repos | holds the list of repos which are required to be indexed by Hound . Each Repo is added with reponame as a Json Key with options associated with repo as values similar to example provided in `config-example.json` | n/a
+
+## MCP Options
+
+Set `"mcp": true` in `config.json` to enable MCP at `/mcp`, or `"mcp": false` to disable it.
+To customize the endpoint, set `mcp` to an object:
+
+```json
+"mcp": {
+  "enabled": true,
+  "path": "/mcp"
+}
+```
+
+Omitting `mcp` or setting it to `null` disables MCP. An empty object (`"mcp": {}`) enables it with the defaults below.
+Replace the old `"enable-mcp": true` option with `"mcp": true` or an `mcp` object.
+
+Option | Description | Default
+:------ | :----- | :-----
+enabled | enable the MCP endpoint; set to `false` to disable it | `true`
+path | absolute URL path for the endpoint, such as `/mcp` or `/api/mcp`; must not include a query string or fragment. Use the same path in your MCP client's URL. | `/mcp`
 
 ## Git Options
 List of options associated with git vcs in repos
