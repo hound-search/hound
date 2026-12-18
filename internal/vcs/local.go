@@ -15,7 +15,7 @@ import (
 )
 
 func init() {
-	Register(newLocal, "local")
+	register[LocalDriver](newLocal, "local")
 }
 
 type LocalDriver struct {

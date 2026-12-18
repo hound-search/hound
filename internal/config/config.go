@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -191,17 +192,24 @@ func mergeVCSConfigs(cfg *Config) error {
 	return nil
 }
 
-func (c *Config) LoadFromFile(filename string) error {
-	r, err := os.Open(filename)
+// LoadFromFile loads and initializes the config, returning advisory issues
+// separately from errors that prevent loading.
+func (c *Config) LoadFromFile(filename string) ([]Issue, error) {
+	data, err := os.ReadFile(filename)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer func() { _ = r.Close() }()
-
-	if err := json.NewDecoder(r).Decode(c); err != nil {
-		return err
+	if err := json.NewDecoder(bytes.NewReader(data)).Decode(c); err != nil {
+		return nil, err
 	}
+	warnings, err := configIssues(data, c)
+	if err != nil {
+		return nil, err
+	}
+	return warnings, c.initialize(filename)
+}
 
+func (c *Config) initialize(filename string) error {
 	if c.Title == "" {
 		c.Title = defaultTitle
 	}

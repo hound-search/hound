@@ -9,6 +9,9 @@
 
 # Config Options
 Most of Hound's behavior is defined by a single `config.json` configuration file. A list of its available options are provided below, along with their defaults.
+
+At startup, Hound logs warnings for unknown fields in the config, repository options, URL patterns, and MCP options. Each warning includes the config filename and a JSON Pointer identifying the ignored field. These warnings do not prevent startup. Global and repository `vcs-config` settings are checked against the selected VCS driver (Git by default). Unknown VCS names produce a warning and their settings are left unchecked. Warnings refer to the original fields before global settings are merged into repositories. Invalid JSON, incompatible value types, and other existing configuration errors still prevent loading.
+
 keys used in the config json file are the options,description provides details about keys.Default values gives idea about value which can be used for the option.
 
 

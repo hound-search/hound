@@ -10,7 +10,7 @@ import (
 )
 
 func init() {
-	Register(newBzr, "bzr")
+	register[BzrDriver](newBzr, "bzr")
 }
 
 func newBzr(b []byte) (Driver, error) {
