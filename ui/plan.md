@@ -217,7 +217,7 @@ For sequential implementation, follow the order below. Build the smallest result
 | --- | --- | --- |
 | 1 | `HighlightedText` — complete | See implementation handoff below for exports, props, and verification. |
 | 2 | `CodeLine` — complete | `HighlightedText` and source-link helper; line numbers and preserved whitespace. |
-| 3 | `MatchBlock` | `CodeLine` and context-coalescing helper; render a coalesced context block. |
+| 3 | `MatchBlock` — complete | See implementation handoff below; coalescing helper and block rendering. |
 | 4 | `FileResult` | `MatchBlock`; disclosure, source link, and generated-file defaults. |
 | 5 | `LoadMoreResults` | Pagination props and callbacks; pending, error, and retry states. |
 | 6 | `RepositoryResults` | `FileResult`, `LoadMoreResults`, and display-name helper. |
@@ -245,7 +245,7 @@ For every step:
 
 Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
 
-Next implement `MatchBlock` and its context-coalescing helper. Reuse the completed `CodeLine`, source-link helper, and highlighting contracts described below.
+Next implement `FileResult`. Reuse the completed `MatchBlock`, context-coalescing helper, source-link helper, and highlighting contracts described below.
 
 ## Implementation status and handoff
 
@@ -292,11 +292,32 @@ Integration contract:
 
 Verification completed: repository-root `make` (TypeScript, Vite, and Go binary builds completed; Go reported nonfatal sandbox warnings when writing module stat-cache metadata), `npm test --prefix ui` (9 files, 63 tests passed), and `npm run lint --prefix ui`. No browser layout checks or Go test suite were run for this isolated component.
 
-### Next: MatchBlock (step 3)
+### Completed: MatchBlock (step 3)
 
-Implement `features/search/matchBlocks.ts` with `coalesceMatches(matches: readonly LineMatch[]): CodeLineData[][]` and typed overlap/disjoint-context fixtures, then `MatchBlock` with explicit props and a colocated CSS Module/test. Render the coalesced lines through `CodeLine`, forwarding repository, filename, revision, and submitted pattern. Own horizontal scrolling and any block-wide gutter sizing here. Preserve blank lines, source spacing, and matching-line flags when merging overlapping context.
+Changed/added files:
 
-Context coalescing, display-name helpers, result ordering/formatters, all other components, and application integration remain unimplemented. Packages B/C must reuse the completed source-link, CodeLine, and highlighting interfaces rather than replace them without coordinating consumers.
+- `ui/src/features/search/matchBlocks.ts`: exports `coalesceMatches(matches: readonly LineMatch[]): CodeLineData[][]`, using the existing type from `components/CodeLine.tsx`.
+- `ui/src/features/search/components/MatchBlock.tsx`: named exports `MatchBlock` and `MatchBlockProps = Omit<CodeLineProps, "line"> & { lines: readonly CodeLineData[] }`.
+- `ui/src/features/search/components/MatchBlock.module.css`: one horizontal scrolling container, constrained width, and visible keyboard focus.
+- Colocated `matchBlocks.test.ts` and `components/MatchBlock.test.tsx`: typed overlapping/disjoint/adjacent/contained/duplicate ranges, input immutability, blank lines/spacing, match flags, revision links, safe text, context highlighting suppression, gutter sizing, rerendering, and empty blocks.
+- `ui/plan.md`: completion status and next-component handoff.
+
+Integration contract:
+
+- `coalesceMatches(file.matches)` returns blocks in source order, sorting a new list of ranges without mutating RPC data. Only overlapping ranges merge; adjacent non-overlapping ranges remain separate, preserving legacy behavior. Matching source text/flags take precedence over overlapping context. Blank lines and source whitespace remain intact.
+- Render one `<MatchBlock>` per returned block, using its first line number as the block key. Pass `lines`, `filename`, optional `repo`/`revision`, and the compiled submitted-search `pattern`. MatchBlock does not coalesce or fetch data itself.
+- The block forwards source metadata and pattern to CodeLine; context highlighting remains suppressed by CodeLine. No disclosure handling is attached to the block.
+- MatchBlock owns horizontal overflow and sets `--code-line-number-width` to at least five characters, growing to the largest line-number digit count. It exposes a focusable region named with filename and line range so keyboard users can reach the scrolling container. Empty blocks render nothing.
+- Keep the parent flex/grid item's minimum width at zero where needed so long lines scroll inside the block. Do not add per-line scrolling. Browser layout verification remains pending integration.
+- App integration waits for FileResult and its parents; the starter App is unchanged.
+
+Verification completed: repository-root `make` (TypeScript, Vite, and Go binary builds completed; Go reported nonfatal sandbox warnings writing module stat-cache metadata), `npm test --prefix ui` (11 files, 67 tests passed), and `npm run lint --prefix ui` (passed). No browser layout checks or Go test suite were run for this isolated component.
+
+### Next: FileResult (step 4)
+
+Implement `features/search/components/FileResult.tsx` with explicit props and a colocated CSS Module/test. Receive generated `FileMatch`, repository metadata, indexed revision, submitted pattern, controlled expansion state, and a toggle callback. Keep expansion ownership in the results tree; generated files should default to collapsed there. Render a native disclosure button with `aria-expanded`/`aria-controls`, a separate filename source link via `repositoryFileUrl`, and an inline generated badge. Coalesce `file.matches` with `coalesceMatches`, then render each block through MatchBlock when expanded. Source-link clicks must not toggle disclosure. Document the exact props for RepositoryResults.
+
+Display-name helpers, result ordering/formatters, all other components, expansion ownership, and application integration remain unimplemented. Packages B/C must reuse the completed coalescing, MatchBlock, source-link, CodeLine, and highlighting interfaces rather than replace them without coordinating consumers.
 
 ## Verification and completion
 
