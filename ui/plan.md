@@ -1,0 +1,286 @@
+# Modern Hound UI implementation plan
+
+## Goal and scope
+
+Replace the legacy UI with a maintainable React + TypeScript application built by Vite, with component-scoped CSS Modules. Preserve search and excluded-file functionality, shareable URLs, source links, and keyboard usability. This document is an implementation specification. The implementation status and handoff below records completed work; other recommendations remain proposed defaults.
+
+Do not remove the legacy app or change the production UI default until the new app passes the acceptance checklist. Repository update controls, new search options, syntax highlighting, and a general-purpose design system are outside initial parity scope.
+
+## Read before starting
+
+- `internal/ui/assets/js/hound.js`: legacy search model, form, results, expansion, pagination, and history behavior.
+- `internal/ui/assets/js/common.js` and `common.test.js`: repository URL construction, repository filter normalization, and Go-to-JavaScript regex handling.
+- `internal/ui/assets/js/excluded_files.js`: excluded-files page.
+- `internal/ui/assets/css/hound.css`: layout, code display, badges, and exclusions styling.
+- `internal/ui/assets/index.tpl.html`, `excluded_files.tpl.html`, and `open_search.tpl.xml`: document metadata and legacy entry points.
+- `ui/README.md`: supported development, generation, build, and test commands.
+- `hound.proto`: authoritative RPC fields and semantics; generated types live in `ui/src/gen/hound_pb.ts`.
+- `ui/src/searchStore.ts` and existing provider/hook tests: already implemented request lifecycle and pagination contracts.
+- `internal/ui/assets.go`, backend routing, and `Makefile`: embedded assets and development integration.
+
+Paths in this document are relative to the repository root unless shown in the proposed `src` tree.
+
+## Existing foundation: reuse it
+
+The app already mounts `ClientProvider`, `ConfigProvider`, and `SearchProvider` under StrictMode. `App.tsx` currently displays configuration JSON; the actual search interface remains to be implemented.
+
+- `useClient`: injectable typed Connect client; default origin is the browser origin.
+- `useConfig` / `useRepos`: shared configuration fetch, retry, title synchronization, repository lookup, and display names.
+- `useSearchState` / `useSearchActions`: separate subscriptions and stable actions; `useSearch` combines them.
+- `searchStore`: submitted request snapshots, new-search cancellation, stale-response protection, initial results, client elapsed time, server statistics, and independent per-repository pagination/retry. Defaults to 20 files per repository and includes statistics.
+- `useRepoExclusions`: fetches only for a selected repository and cancels superseded requests.
+- `useRepoUpdate`: already exists but has no legacy UI counterpart; do not expose it as part of this migration.
+
+Do not introduce another request cache/store, fetch configuration separately in components, or edit generated protobuf code. Keep existing public hook contracts stable unless an integration requirement demonstrates a necessary change.
+
+## Behavioral parity checklist
+
+- Search regular expressions or literal text, optionally ignoring case.
+- Include and exclude file-path regexes; select multiple repositories. Empty selection means all repositories.
+- Trim form query/path fields on submission, matching legacy form behavior. The store itself deliberately accepts whitespace; do not change its contract.
+- Restore searches from query parameters and run a nonempty initial URL query once configuration is available.
+- Update shareable URLs on explicit submission; restore form and submitted search on Back/Forward without adding another history entry.
+- Show distinct idle, searching, no-results, and error states; handle configuration failure and an empty configured repository list.
+- Group results by repository, file, and coalesced context block.
+- Preserve whitespace, horizontal code scrolling, match highlighting, and revision-specific file/line links.
+- Collapse generated files initially; support individual files, repository-wide file expansion/collapse, and expand/collapse all.
+- Load additional matching files per repository, with pending state and local retry that retains existing results.
+- Display client elapsed milliseconds, server elapsed milliseconds, and files opened.
+- Provide excluded-file repository selection, filename links, reasons, loading, empty, error, and retry states.
+- Preserve configured document title, favicon, and OpenSearch discovery/integration.
+
+## Two existing behavioral differences
+
+1. **Repository result ordering.** Legacy `Model.Search` sorts by descending number of returned files (`Matches.length`), then repository name. The RPC contract returns repositories ordered by name, and the new store preserves that order. Proposed parity behavior: derive the legacy initial ordering in a presentation helper, then retain that repository order when pages append; do not reorder groups under the user's cursor after loading more. Do not sort by matching-line count or `filesWithMatch`, which differ from the legacy comparator.
+2. **Additional-results loading.** Legacy initially returns 20 files per repository, then its “Load all” action requests up to 2,000 additional files per click (all remaining when fewer remain). The new store defaults to another 20-file page using the submitted request's `fileLimit`. Proposed modern behavior: keep the store's bounded page loading and label the action “Load more files,” showing loaded/available file counts. Do not promise “all” or describe file counts as line-match counts. Counts may be limited by the server's matching-line cap.
+
+Record any choice to override these defaults here before changing implementation or acceptance tests.
+
+## Architecture and ownership
+
+Use feature folders, colocated components/tests/styles, and pure domain helpers. Avoid a large `App.tsx`, generic utility dumping grounds, imperative child refs, and a component for every HTML element.
+
+```text
+ui/src/
+  app/
+    AppShell.tsx
+    AppShell.module.css
+  features/
+    search/
+      components/
+      hooks/
+        useSearchUrlState.ts
+      searchParams.ts
+      matchBlocks.ts
+      highlighting.ts
+      resultOrder.ts
+      expansion.ts
+    exclusions/
+      ExcludedFilesPage.tsx
+      ExcludedFilesTable.tsx
+  shared/
+    components/
+    repositoryLinks.ts
+    formatters.ts
+  styles/
+    tokens.css
+    global.css
+  gen/                         # generated, do not hand-edit
+```
+
+Existing providers and hooks can remain at their current paths during implementation to avoid unrelated churn. `App.tsx` remains the page composition entry point and `main.tsx` remains provider/bootstrap ownership.
+
+### State boundaries
+
+- **Form draft:** owned by `SearchForm`; controlled inputs. Editing does not change submitted results or pagination.
+- **Submitted search:** existing search store; the `request` snapshot drives highlighting and additional-page requests.
+- **URL:** `useSearchUrlState` plus pure codec helpers; handles initialization, explicit submission, and `popstate`. No component should independently listen to history or perform URL-triggered searches.
+- **Expansion:** reducer owned by the results tree, keyed by repository + filename, reset on a new submitted search. Repository and global actions update descendant file states declaratively. Legacy repository toggles collapse/expand file bodies while leaving file headers visible; preserve this behavior rather than hiding the entire list.
+- **Exclusions selection:** page-local repository name; passed to `useRepoExclusions`. Never pass a repository object in place of its name.
+
+### Shared implementation contracts
+
+Agree these exports before parallel implementation; use generated message types for RPC data and explicit UI types for derived data.
+
+- `SearchDraft = { query: string; fileRegexp: string; excludeFileRegexp: string; ignoreCase: boolean; literalSearch: boolean; repos: string[] }`.
+- `parseSearchParams(search: string): SearchDraft` and `serializeSearchParams(draft: SearchDraft): string`. Support `q`, `i`, `literal`, `files`, `excludeFiles`, `repos`; boolean values `fosho`, `true`, `1` (case insensitive) mean true; missing values mean false. Empty repositories and `*` mean all. Use `URLSearchParams` to handle encoding and classic `+` spaces.
+- `normalizeSearchDraft(draft, validRepoNames): SearchDraft`: trim text, deduplicate/filter repository names, normalize all selected to `[]`. Do not erase URL selections before configuration loads.
+- `toSearchOptions(draft): SearchOptions`: map to generated RPC field names; pagination/statistics remain store defaults.
+- `CodeLineData = { number: number; content: string; isMatch: boolean }`; `coalesceMatches(matches: readonly LineMatch[]): CodeLineData[][]` merges overlapping context and preserves matching-line flags.
+- `HighlightSegment = { text: string; isMatch: boolean }`; compile the submitted query with literal/ignore-case behavior and segment matching lines. Preserve leading Go inline flags supported by legacy conversion; unsupported JavaScript patterns render plain text. Zero-length matches must terminate safely. Never use `dangerouslySetInnerHTML`.
+- Repository helpers accept generated `Repo` plus filename, optional line, and revision. Preserve custom `baseUrl`/anchor template variables, SSH URL normalization, `.git` stripping, and GitHub wiki transformations. Missing metadata should render usable text rather than crashing or inventing links. Preserve legacy display-name fallback (configured name, derived owner/repository, repository identifier); current `useRepos().getDisplayName` only falls back to identifier, so reconcile centrally.
+- Formatting helpers handle protobuf `Duration` and bigint counts without lossy bitwise conversion. Server time converts seconds/nanoseconds to milliseconds; client time uses `elapsedMs` from the store.
+- `SearchForm` accepts initial/restored draft and `onSubmit(draft)`; a URL restoration replaces the draft, ordinary result updates do not.
+- Results components receive generated result objects, submitted request, repository metadata, expansion controls, and per-repository pagination state/actions. Presentational children do not call RPC directly.
+
+## Component inventory
+
+| Component | Responsibility and dependencies |
+| --- | --- |
+| `App` / `AppShell` | Page selection, shell layout, configuration loading/error/retry, navigation. |
+| `SearchPage` | Connect URL lifecycle, form submission, search hooks, and results. |
+| `SearchForm` | Query draft, native form submission, search button, initial focus. |
+| `AdvancedSearchFields` | Disclosure, include/exclude path fields, ignore case, literal mode. |
+| `RepositorySelect` | Controlled multi-selection using repository identifiers; native select initially. |
+| `SearchStats` | Client/server timing, file counts, exclusions navigation. |
+| `SearchResults` | Idle/loading/error/no-results/canceled handling and repository groups. |
+| `ResultsToolbar` | Expand/collapse all actions. |
+| `RepositoryResults` | Repository heading/display name, bulk file toggle, files, page control. |
+| `FileResult` | Independent disclosure button, separate source link, generated badge, context blocks. |
+| `MatchBlock` | One coalesced group of context lines. |
+| `CodeLine` | Line-number source link, preserved text spacing, highlight segments. |
+| `HighlightedText` | Safe text/`mark` rendering; no HTML interpolation. |
+| `LoadMoreResults` | Loaded/available counts, disabled pending action, page error and retry. |
+| `ExcludedFilesPage` | Single-repository selection and `useRepoExclusions` orchestration. |
+| `ExcludedFilesTable` | Semantic filename/reason table and source links. |
+| Shared `Icon`, `LoadingState`, `ErrorMessage`, `EmptyState` | Small reusable display primitives, accessible names/status behavior. |
+
+Keep ordinary options, labels, and generated-file badges inline unless reuse warrants extraction. Avoid nesting links inside disclosure buttons or making an entire clickable header intercept source-link navigation.
+
+## Styling and accessibility
+
+Use `.module.css` for new components. The starter uses `.module.scss`; keep its current files until replaced, then remove unused starter styles. Sass is not required for the new component styles.
+
+Global styles are limited to reset, tokens, font defaults, and document/root essentials. Put app layout in `AppShell.module.css`; remove starter-specific `#social`, broad heading/code rules, and demo styles when no longer used. Preserve the existing light/dark token direction while checking contrast for code, highlights, borders, and disabled controls.
+
+Use flex/grid rather than floats/table layout for forms and toolbars. Code retains monospace text, nonwrapping whitespace, horizontal overflow within the result, and aligned line numbers. Forms and exclusions must work on narrow screens without making the whole document overflow.
+
+Use native buttons/forms, explicit field labels, visible focus, `aria-expanded`/`aria-controls`, live search status, and alert semantics for errors. Retain query/advanced arrow-key navigation where useful without trapping focus or interfering with native select behavior; Enter submits through the form. Respect reduced motion. Use an existing suitable SVG icon asset or small accessible SVGs rather than the legacy icon font and bitmap loader.
+
+## Independent work packages
+
+These packages define ownership boundaries, not an instruction to start multiple agents. Each implementer should read this document, check the current working tree, and avoid modifying another package's files without coordination. Each handoff must list changed files, exports/props, tests run, and unresolved integration decisions.
+
+### A. URL and form behavior
+
+Own `searchParams.ts`, `useSearchUrlState.ts`, `SearchForm`, `AdvancedSearchFields`, `RepositorySelect`, and their styles/tests.
+
+Dependencies: shared draft contract above, existing repository hooks and search action types. Can develop against callbacks without a rendered results tree.
+
+Deliver: URL codec, normalized submission, controlled form, advanced disclosure, initial URL search and history integration contract. Ensure one owner executes URL-driven searches; handle StrictMode effect replay without duplicate active requests/history writes. Back/Forward restores both form and results; explicit submit adds one entry; initial load and history restoration add none.
+
+Acceptance: legacy URLs including escaped characters/plus spaces work; active advanced options are visible on restore; all/none/invalid repository selection normalizes correctly after config loads; empty query does not send RPC; form edits do not change submitted results.
+
+### B. Result transformation and source links
+
+Own `matchBlocks.ts`, `highlighting.ts`, `resultOrder.ts`, `shared/repositoryLinks.ts`, `shared/formatters.ts`, and unit tests.
+
+Dependencies: generated protobuf types, legacy helpers/tests. No React page dependency.
+
+Deliver: exports matching shared contracts, typed fixtures, safe highlighting fallback, source links and display-name fallback, ordering and formatting.
+
+Acceptance: overlapping context retains match flags; disjoint blocks stay separate; literal/ignore-case/inline flags work; unsupported patterns still render; zero-length matches terminate; source text containing HTML stays text; SSH/wiki/custom URL cases and revision/line anchors work; bigint counts and duration conversion are correct.
+
+### C. Result presentation and interactions
+
+Own results components, `expansion.ts`, their styles and component tests. Exclude `SearchPage` integration ownership.
+
+Dependencies: B exports; existing `SearchState`, submitted request, and pagination/action contracts. Can start with typed fixtures and stub callbacks.
+
+Deliver: all result/status components from the inventory, declarative expansion, generated defaults, stats and page controls.
+
+Acceptance: submitted request drives highlighting; stable repository/file keys preserve expansion on page append; a new search resets expansion; repository/global actions affect file bodies; clicking file/line links does not toggle disclosure; page errors retain results and can retry; pending buttons prevent duplicate activation. New files use generated/non-generated defaults when no explicit bulk expansion choice applies; after an explicit bulk action, newly loaded files follow that choice.
+
+### D. Excluded-files feature
+
+Own `features/exclusions/` and tests/styles.
+
+Dependencies: `useRepos`, `useRepoExclusions`, shared source-link helper. Can develop with injected client fixtures independently of search.
+
+Deliver: accessible single-repository selector, table, back/home navigation callback or ordinary link, and loading/error/empty/retry states.
+
+Acceptance: selecting another repository never displays the previous repository's rows as current; no selection sends no request; empty exclusions differ from unselected/loading; reason text and filenames render safely; filename links use the selected repository metadata.
+
+### E. Shell, integration, and delivery
+
+Own `App.tsx`, `app/`, global tokens/styles, navigation integration, README updates, and any necessary Vite/backend routing changes. Coordinate changes to `main.tsx`, existing providers/hooks, build files, or public metadata here.
+
+Dependencies: integrate A–D through their documented exports. Establish a minimal shell and shared primitives early so other packages can import them without waiting for final layout.
+
+Deliver: `SearchPage` composition, configuration retry/empty handling, page navigation, metadata, and served build. Keep routing small: only search and exclusions are required; do not add a router dependency without a concrete need.
+
+Acceptance: direct `/excluded_files.html` navigation works in the new UI and Home returns to search; browser history works across pages; static requests and RPC endpoints retain their handlers. The current `AssetsV2` uses `http.FileServer` and does not provide arbitrary SPA fallback, so explicitly implement/test the exclusions entry or rewrite rather than assuming client routing is sufficient. Verify dev and embedded production paths. Preserve `/open_search.xml` discovery and availability when serving v2.
+
+## Recommended implementation sequence
+
+1. Establish shared contracts, fixtures, shared primitives, and minimal shell. Implement pure helpers (B).
+2. Implement form/URL behavior (A), result components (C), and exclusions (D) against their interfaces.
+3. Integrate search form and results in `SearchPage`; verify request snapshots, expansion, ordering, and page behavior together.
+4. Integrate exclusions navigation, direct-entry serving, metadata, and responsive styling (E).
+5. Complete verification and document any approved departures. Retire legacy assets only in a subsequent explicit cutover step.
+
+## Component-by-component build order
+
+For sequential implementation, follow the order below. Build the smallest result-rendering pieces first using typed fixtures, then connect forms and pages. The work packages above define ownership boundaries; this sequence defines the recommended order when building one component at a time.
+
+| Order | Component | Dependencies and scope |
+| --- | --- | --- |
+| 1 | `HighlightedText` — complete | See implementation handoff below for exports, props, and verification. |
+| 2 | `CodeLine` | `HighlightedText` and source-link helper; line numbers and preserved whitespace. |
+| 3 | `MatchBlock` | `CodeLine` and context-coalescing helper; render a coalesced context block. |
+| 4 | `FileResult` | `MatchBlock`; disclosure, source link, and generated-file defaults. |
+| 5 | `LoadMoreResults` | Pagination props and callbacks; pending, error, and retry states. |
+| 6 | `RepositoryResults` | `FileResult`, `LoadMoreResults`, and display-name helper. |
+| 7 | `ResultsToolbar` | Expand/collapse callbacks. |
+| 8 | `LoadingState`, `ErrorMessage`, `EmptyState` | Build each individually as needed by the results and pages. |
+| 9 | `SearchResults` | Repository groups, toolbar, status components, result ordering, and expansion reducer. |
+| 10 | `SearchStats` | Duration and count formatters. |
+| 11 | `RepositorySelect` | Repository metadata and controlled multiple selection. |
+| 12 | `AdvancedSearchFields` | `RepositorySelect`; advanced disclosure and search options. |
+| 13 | `SearchForm` | Advanced fields and search-draft normalization. |
+| 14 | `SearchPage` | Form, results, statistics, URL hook/codec, and existing search store. |
+| 15 | `ExcludedFilesTable` | Source-link helper. |
+| 16 | `ExcludedFilesPage` | Table, single-repository selection, and existing exclusions hook. Do not reuse multi-selection semantics unchanged. |
+| 17 | `AppShell` / `App` | Both pages, navigation, configuration states, and served-entry integration. |
+
+A minimal shell may be established earlier for development; finish its navigation and integration after the pages exist. `Icon` can be implemented when its first consumer needs it.
+
+Before each component, implement only the helpers it needs, following the shared contracts above. Prepare typed fixtures for ordinary matches, overlapping context, generated files, and pagination failures. Components should be reviewable with fixtures before application state is connected.
+
+For every step:
+
+1. Implement the component with explicit props and a colocated CSS Module.
+2. Verify its meaningful behavior in isolation, using the relevant acceptance criteria from its work package.
+3. Integrate it into its parent when that parent is built.
+
+Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
+
+Next implement `CodeLine` and its source-link helper. Reuse the completed `HighlightedText` and segmentation helper described below.
+
+## Implementation status and handoff
+
+### Completed: HighlightedText (step 1)
+
+Changed/added files:
+
+- `ui/src/features/search/highlighting.ts`: exports `HighlightOptions = { query: string; literalSearch?: boolean; ignoreCase?: boolean }`, `HighlightSegment = { text: string; isMatch: boolean }`, `compileHighlightPattern(options): RegExp | null`, and `segmentHighlights(text: string, pattern: RegExp | null): HighlightSegment[]`.
+- `ui/src/features/search/components/HighlightedText.tsx`: named exports `HighlightedText` and `HighlightedTextProps = { text: string; pattern: RegExp | null }`.
+- `ui/src/features/search/components/HighlightedText.module.css`: preserved nonwrapping whitespace, inherited font, and light/dark mark colors.
+- Colocated `highlighting.test.ts` and `components/HighlightedText.test.tsx`: segmentation, regex/literal modes, ignore case, leading Go flags, invalid/unsupported patterns, zero-length matches, Unicode, regex state isolation, safe HTML text, and rerender coverage.
+- `ui/plan.md`: completion status and integration contract.
+
+Integration contract:
+
+- Compile a pattern from the **submitted request** once in the results owner (memoize on query/literalSearch/ignoreCase), then pass it down. Do not derive it from the form draft.
+- `CodeLine` should render `<HighlightedText text={line.content} pattern={line.isMatch ? pattern : null} />`. Context lines must receive null.
+- Empty queries and patterns that JavaScript cannot compile produce null; leading Go `(?i)`, `(?m)`, `(?s)` groups are converted like the legacy helper. Other syntax is used only if the runtime compiles it; this is not a full Go regex translator.
+- Segmentation clones the pattern, leaving its `lastIndex` untouched. Empty matches produce no marks and advance safely. Text is rendered through React text nodes; HTML is never interpolated.
+- The span preserves whitespace and inherits its parent's font. `CodeLine`/`MatchBlock` still own monospace typography, aligned numbers, and the horizontal scrolling container. Do not add per-line scrolling.
+- App integration waits for the parent components; the configuration-only starter App remains as described above.
+
+Verification completed: repository-root `make` (TypeScript, Vite, and Go binary builds), `npm test --prefix ui` (7 files, 52 tests passed), and `npm run lint --prefix ui` (passed). No browser layout checks or Go test suite were run for this isolated component.
+
+### Next: CodeLine (step 2)
+
+Implement `shared/repositoryLinks.ts` and its relevant legacy URL fixtures, then `CodeLine` with explicit typed props and a colocated CSS Module/test. Reuse the pattern prop contract above. Keep line-number links separate from file disclosure controls, preserve source whitespace, and test context lines without highlights. Source-link and display-name helpers, context coalescing, all other components, and application integration remain unimplemented; package B must reuse the completed highlighting helper rather than replace its public interface without coordinating consumers.
+
+## Verification and completion
+
+Follow `ui/README.md`: run `make` at the repository root before standalone npm build commands; the build installs dependencies, generates types, and builds assets. Development entry: `make && bin/houndd --uiv2-dev`.
+
+- Unit tests: URL round trips/normalization, match merging, regex segmentation, URL templates, ordering, duration/count formatting, expansion reducer.
+- Component/integration tests: injectable client through existing providers, form/URL restoration, status transitions, generated-file defaults, bulk toggles, pagination retry, configuration retry, exclusions selection races. Reuse existing store tests rather than duplicating implementation details.
+- Run `npm test` and `npm run lint` in `ui`; run the documented build flow and relevant Go tests for serving/routing changes. `make test` covers Go, legacy UI tests, and new UI tests for the final integration pass.
+- Browser checks: direct shared search URL, Back/Forward, exclusions direct entry and return, custom source links, keyboard-only operation, narrow screens, long source lines, light/dark styling, and reduced motion.
+
+Completion means the parity checklist passes, the two intentional differences are reflected in UI wording/tests, existing provider/store tests still pass, the Go-served production bundle works, and README instructions describe the final navigation/development flow. Record actual commands/results in the implementation handoff; do not claim checks that were not run.
