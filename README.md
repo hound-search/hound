@@ -47,13 +47,26 @@ A complete list of available config options can be found [here](docs/config-opti
 3. Run the Hound server with `houndd` in the same directory as your `config.json`. You should see output similar to:
 
 ```
-2015/03/13 09:07:42 Searcher started for statsd
-2015/03/13 09:07:42 Searcher started for Hound
-2015/03/13 09:07:42 All indexes built!
-2015/03/13 09:07:42 running server at http://localhost:6080
+time=... level=INFO msg="Searcher started for statsd"
+time=... level=INFO msg="Searcher started for Hound"
+time=... level=INFO msg="All indexes built"
+time=... level=INFO msg="Running server" url=http://localhost:6080
 ```
 
 4. By default, hound hosts a web ui at http://localhost:6080 . Open it in your browser, and start searching.
+
+`houndd` writes text logs to stderr by default. Logging can be configured with:
+
+| Flag | Default | Values |
+| --- | --- | --- |
+| `--log.level` | `info` | `debug`, `info`, `warn`, `error` |
+| `--log.format` | `text` | `text`, `json` |
+| `--log.to` | `stderr` | `stdout`, `stderr` |
+
+For example, `houndd --log.format=json --log.to=stdout --log.level=warn` emits
+warnings and errors as JSON to stdout. Existing standard-library `log` calls
+are routed through the same handler at info level. Development subprocess
+output continues to use its own stdout and stderr streams.
 
 ### Using Docker (1.14+)
 

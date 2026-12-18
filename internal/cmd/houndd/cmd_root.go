@@ -1,7 +1,7 @@
 package houndd
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/hound-search/hound/internal/cmd/internal"
+	"github.com/hound-search/hound/internal/cmd/internal/logging"
 	"github.com/hound-search/hound/internal/config"
 	"github.com/hound-search/hound/internal/searcher"
 	"github.com/hound-search/hound/internal/ui"
@@ -26,8 +27,6 @@ import (
 const gracefulShutdownSignal = syscall.SIGTERM
 
 var (
-	info_log   *log.Logger
-	error_log  *log.Logger
 	_, b, _, _ = runtime.Caller(0)
 	basepath   = filepath.Dir(b)
 )
@@ -43,9 +42,11 @@ type rootFlags struct {
 	Addr       string
 	Dev        bool
 	V2DevMode  devmode.Flag
+	Logging    logging.Flags
 }
 
 func (f *rootFlags) Register(fs *pflag.FlagSet) {
+	f.Logging.Register(fs)
 	fs.StringVar(
 		&f.ConfigPath,
 		"conf",
@@ -68,7 +69,10 @@ func (f *rootFlags) Register(fs *pflag.FlagSet) {
 }
 
 func makeRootCmd() *cobra.Command {
-	var flags rootFlags
+	flags := rootFlags{
+		Logging: logging.DefaultFlags(),
+	}
+
 	cmd := &cobra.Command{
 		Use:   "houndd",
 		Short: "houndd is the Hound search daemon",
@@ -88,9 +92,7 @@ func makeRootCmd() *cobra.Command {
 }
 
 func runRoot(cmd *cobra.Command, flags *rootFlags) error {
-	// TODO(kellegous): Fix this.
-	info_log = log.New(os.Stdout, "", log.LstdFlags)
-	error_log = log.New(os.Stderr, "", log.LstdFlags)
+	slog.SetDefault(flags.Logging.Logger())
 
 	ctx := cmd.Context()
 
@@ -111,12 +113,12 @@ func runRoot(cmd *cobra.Command, flags *rootFlags) error {
 	shutdownCh := registerShutdownSignal()
 	idx, ok, err := makeSearchers(&cfg, builder)
 	if err != nil {
-		log.Panic(err)
+		return poop.Chain(err)
 	}
 	if !ok {
-		info_log.Println("Some repos failed to index, see output above")
+		slog.Warn("Some repositories failed to index")
 	} else {
-		info_log.Println("All indexes built!")
+		slog.Info("All indexes built")
 	}
 
 	handleShutdown(shutdownCh, idx)
@@ -137,20 +139,20 @@ func runRoot(cmd *cobra.Command, flags *rootFlags) error {
 			return poop.Chain(err)
 		}
 	} else if flags.Dev {
-		info_log.Printf("[DEV] starting webpack-dev-server at localhost:6081...")
+		slog.Info("Starting webpack development server", "url", "http://localhost:6081")
 		webpack := exec.Command("./node_modules/.bin/webpack", "serve", "--mode", "development")
 		webpack.Dir = filepath.Join(basepath, "..", "..", "..")
 		webpack.Stdout = os.Stdout
 		webpack.Stderr = os.Stderr
 		err = webpack.Start()
 		if err != nil {
-			error_log.Println(err)
+			slog.Error("Failed to start webpack development server", "error", err)
 		}
 	}
 
-	info_log.Printf("running server at http://%s\n", host)
+	slog.Info("Running server", "url", "http://"+host)
 	if cfg.EnableMCP {
-		info_log.Printf("MCP endpoint at http://%s%s\n", host, mcpserver.Path)
+		slog.Info("MCP endpoint available", "url", "http://"+host+mcpserver.Path)
 	}
 
 	// Fully enable the web server now that we have indexes
@@ -186,7 +188,7 @@ func makeSearchers(cfg *config.Config, builder *searcher.Builder) (map[string]*s
 func handleShutdown(shutdownCh <-chan os.Signal, searchers map[string]*searcher.Searcher) {
 	go func() {
 		<-shutdownCh
-		info_log.Printf("Graceful shutdown requested...")
+		slog.Info("Graceful shutdown requested")
 		for _, s := range searchers {
 			s.Stop()
 		}
