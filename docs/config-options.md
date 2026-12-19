@@ -52,8 +52,10 @@ List of options associated with git vcs in repos
 GitOptions  | Description | Default Values
 :------ | :----- | :-----
 ms-between-poll | time interval to poll the repo url | 30s
-detect-ref    | used to determine branch |  master branch 
-ref | used to provide reference for the branch for repo| n/a
+detect-ref | use the remote's default branch | `false`
+ref | use an explicit Git ref, overriding `detect-ref` | `master` when present, otherwise the remote's default branch
+
+Hound stores Git repositories in a shallow bare cache and indexes committed files without checking them out. Checkout filters do not run: for example, Git LFS files are indexed as committed pointers. On upgrade, Hound clones into a new cache and reaps the old checkout during startup. A saved search index can still be reused if it matches the fetched revision. If fetching fails, Hound reports a startup error for that repository; the next start retries with the new cache layout.
 
 ## SVN Options
 
