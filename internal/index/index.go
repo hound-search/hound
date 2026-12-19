@@ -1,11 +1,13 @@
 package index
 
 import (
+	"bufio"
 	"compress/gzip"
 	"context"
 	"encoding/gob"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -14,8 +16,11 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kellegous/poop"
+
 	"github.com/hound-search/hound/internal/codesearch/index"
 	"github.com/hound-search/hound/internal/codesearch/regexp"
+	"github.com/hound-search/hound/internal/vcs"
 )
 
 const (
@@ -324,22 +329,13 @@ func (n *Index) SearchContext(ctx context.Context, pat string, opt *SearchOption
 	}, nil
 }
 
-func isTextFile(filename string) (bool, error) {
-	buf := make([]byte, filePeekSize)
-	r, err := os.Open(filename)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = r.Close() }()
-
-	n, err := io.ReadFull(r, buf)
-	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
-		return false, err
+func isTextFile(r *bufio.Reader) (bool, error) {
+	buf, err := r.Peek(filePeekSize)
+	if err != nil && err != io.EOF {
+		return false, poop.Chain(err)
 	}
 
-	buf = buf[:n]
-
-	if n < filePeekSize {
+	if len(buf) < filePeekSize {
 		// read the whole file, must be valid.
 		return utf8.Valid(buf), nil
 	}
@@ -374,43 +370,51 @@ func validUTF8IgnoringPartialTrailingRune(p []byte) bool {
 	return true
 }
 
-func addFileToIndex(ix *index.IndexWriter, dst, src, path string) (string, error) {
-	rel, err := filepath.Rel(src, path)
-	if err != nil {
-		return "", err
-	}
+// IndexWriter.Add logs read errors rather than returning them. Capture them so
+// a failed content stream cannot produce a seemingly successful index.
+type checkedReader struct {
+	io.Reader
+	err error
+}
 
-	r, err := os.Open(path)
+func (r *checkedReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if err != nil && err != io.EOF {
+		r.err = err
+	}
+	return n, err
+}
+
+func addFileToIndex(ix *index.IndexWriter, dst string, file vcs.File) (string, error) {
+	r, err := file.Open()
 	if err != nil {
-		return "", err
+		return "", poop.Chain(err)
 	}
 	defer func() { _ = r.Close() }()
 
-	dup := filepath.Join(dst, "raw", rel)
-	w, err := os.Create(dup)
+	buf := bufio.NewReaderSize(r, filePeekSize)
+	text, err := isTextFile(buf)
 	if err != nil {
-		return "", err
+		return "", poop.Chain(err)
+	}
+	if !text {
+		return reasonNotText, nil
+	}
+
+	w, err := os.Create(filepath.Join(dst, "raw", file.Path))
+	if err != nil {
+		return "", poop.Chain(err)
 	}
 	defer func() { _ = w.Close() }()
 
 	g := gzip.NewWriter(w)
-	defer func() { _ = g.Close() }()
-
-	return ix.Add(rel, io.TeeReader(r, g)), nil
-}
-
-func addDirToIndex(dst, src, path string) error {
-	rel, err := filepath.Rel(src, path)
-	if err != nil {
-		return err
+	checked := &checkedReader{Reader: io.TeeReader(buf, g)}
+	reason := ix.Add(file.Path, checked)
+	closeErr := g.Close()
+	if checked.err != nil {
+		return "", poop.Chain(checked.err)
 	}
-
-	if rel == "." {
-		return nil
-	}
-
-	dup := filepath.Join(dst, "raw", rel)
-	return os.Mkdir(dup, os.ModePerm)
+	return reason, poop.Chain(closeErr)
 }
 
 // write the list of excluded files to the given filename.
@@ -433,100 +437,54 @@ func containsString(haystack []string, needle string) bool {
 	return false
 }
 
-func indexAllFiles(opt *IndexOptions, dst, src string) error {
+func indexAllFiles(opt *IndexOptions, dst string, walk vcs.Walk) error {
 	ix := index.Create(filepath.Join(dst, "tri"))
 	defer ix.Close()
 
 	excluded := []*ExcludedFile{}
+	if err := walk(func(file vcs.File) error {
+		rel := file.Path
+		name := filepath.Base(rel)
 
-	// Make a file to store the excluded files for this repo
-	fileHandle, err := os.Create(filepath.Join(dst, "excluded_files.json"))
-	if err != nil {
-		return err
-	}
-	defer func() { _ = fileHandle.Close() }()
-
-	// Resolve the symbolic link
-	if fi, err := os.Stat(src); err == nil && fi.Mode()|os.ModeSymlink != 0 {
-		if s, err := os.Readlink(src); err == nil {
-			src = s
-		}
-	}
-
-	if err := filepath.Walk(src, func(path string, info os.FileInfo, err error) error { //nolint
-		name := info.Name()
-		rel, err := filepath.Rel(src, path) //nolint
-		if err != nil {
-			return err
-		}
-
-		// Is this file considered "special", this means it's not even a part
-		// of the source repository (like .git or .svn).
 		if containsString(opt.SpecialFiles, name) {
-			if info.IsDir() {
-				return filepath.SkipDir
+			if file.Mode.IsDir() {
+				return fs.SkipDir
 			}
 			return nil
 		}
 
-		if opt.ExcludeDotFiles && name[0] == '.' {
-			if info.IsDir() {
-				return filepath.SkipDir
+		if opt.ExcludeDotFiles && strings.HasPrefix(name, ".") {
+			if file.Mode.IsDir() {
+				return fs.SkipDir
 			}
-
-			excluded = append(excluded, &ExcludedFile{
-				rel,
-				reasonDotFile,
-			})
+			excluded = append(excluded, &ExcludedFile{rel, reasonDotFile})
 			return nil
 		}
 
-		if info.IsDir() {
-			return addDirToIndex(dst, src, path)
+		if file.Mode.IsDir() {
+			return poop.Chain(os.Mkdir(filepath.Join(dst, "raw", rel), os.ModePerm))
 		}
-
-		if info.Mode()&os.ModeType != 0 {
-			excluded = append(excluded, &ExcludedFile{
-				rel,
-				reasonInvalidMode,
-			})
+		if !file.Mode.IsRegular() {
+			excluded = append(excluded, &ExcludedFile{rel, reasonInvalidMode})
 			return nil
 		}
 
-		txt, err := isTextFile(path)
+		reason, err := addFileToIndex(ix, dst, file)
 		if err != nil {
-			return err
+			return poop.Chain(err)
 		}
-
-		if !txt {
-			excluded = append(excluded, &ExcludedFile{
-				rel,
-				reasonNotText,
-			})
-			return nil
+		if reason != "" {
+			excluded = append(excluded, &ExcludedFile{rel, reason})
 		}
-
-		reasonForExclusion, err := addFileToIndex(ix, dst, src, path)
-		if err != nil {
-			return err
-		}
-		if reasonForExclusion != "" {
-			excluded = append(excluded, &ExcludedFile{rel, reasonForExclusion})
-		}
-
 		return nil
 	}); err != nil {
-		return err
+		return poop.Chain(err)
 	}
 
-	if err := writeExcludedFilesJson(
-		filepath.Join(dst, excludedFileJsonFilename),
-		excluded); err != nil {
-		return err
+	if err := writeExcludedFilesJson(filepath.Join(dst, excludedFileJsonFilename), excluded); err != nil {
+		return poop.Chain(err)
 	}
-
 	ix.Flush()
-
 	return nil
 }
 
@@ -552,7 +510,7 @@ func Read(dir string) (*IndexRef, error) {
 	return m, nil
 }
 
-func Build(opt *IndexOptions, dst, src, url, rev string) (*IndexRef, error) {
+func Build(opt *IndexOptions, dst string, walk vcs.Walk, url, rev string) (*IndexRef, error) {
 	if _, err := os.Stat(dst); err != nil {
 		if err := os.MkdirAll(dst, os.ModePerm); err != nil {
 			return nil, err
@@ -563,8 +521,8 @@ func Build(opt *IndexOptions, dst, src, url, rev string) (*IndexRef, error) {
 		return nil, err
 	}
 
-	if err := indexAllFiles(opt, dst, src); err != nil {
-		return nil, err
+	if err := indexAllFiles(opt, dst, walk); err != nil {
+		return nil, poop.Chain(err)
 	}
 
 	r := &IndexRef{

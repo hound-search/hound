@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/hound-search/hound/internal/vcs"
 )
 
 const (
@@ -29,7 +31,7 @@ func buildIndex(url, rev string) (*IndexRef, error) {
 
 	var opt IndexOptions
 
-	return Build(&opt, dir, thisDir(), url, rev)
+	return Build(&opt, dir, vcs.WalkFiles(thisDir()), url, rev)
 }
 
 func TestSearch(t *testing.T) {
@@ -156,7 +158,7 @@ func TestReadFileRequiresIndexedName(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ref, err := Build(&IndexOptions{}, t.TempDir(), src, url, rev)
+	ref, err := Build(&IndexOptions{}, t.TempDir(), vcs.WalkFiles(src), url, rev)
 	if err != nil {
 		t.Fatal(err)
 	}
