@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/kellegous/poop"
+
 	"github.com/hound-search/hound/internal/config"
 	"github.com/hound-search/hound/internal/index"
 	"github.com/hound-search/hound/internal/vcs"
@@ -358,6 +360,14 @@ func (b *Builder) Build() (map[string]*Searcher, map[string]error, error) {
 		return nil, nil, err
 	}
 
+	vcsDirs, err := findExistingVCSDirs(cfg.DbPath)
+	if err != nil {
+		return nil, nil, poop.Chain(err)
+	}
+	for _, repo := range cfg.Repos {
+		vcsDirs.claim(filepath.Join(cfg.DbPath, vcsDirFor(repo)))
+	}
+
 	lim := makeLimiter(cfg.MaxConcurrentIndexers)
 
 	// Channel to receive the results from newSearcherConcurrent function.
@@ -389,6 +399,9 @@ func (b *Builder) Build() (map[string]*Searcher, map[string]error, error) {
 
 	if err := refs.removeUnclaimed(); err != nil {
 		return nil, nil, err
+	}
+	if err := vcsDirs.removeUnclaimed(); err != nil {
+		return nil, nil, poop.Chain(err)
 	}
 
 	// after all the repos are in good shape, we start their polling
