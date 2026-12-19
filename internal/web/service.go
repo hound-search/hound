@@ -9,12 +9,13 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/durationpb"
+
 	"github.com/hound-search/hound"
 	"github.com/hound-search/hound/houndconnect"
 	"github.com/hound-search/hound/internal/config"
 	"github.com/hound-search/hound/internal/index"
 	"github.com/hound-search/hound/internal/searcher"
-	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 type service struct {

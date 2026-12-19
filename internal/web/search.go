@@ -12,11 +12,12 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/durationpb"
+
 	"github.com/hound-search/hound"
 	"github.com/hound-search/hound/internal/codesearch/regexp"
 	"github.com/hound-search/hound/internal/index"
 	"github.com/hound-search/hound/internal/searcher"
-	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 func (s *service) Search(ctx context.Context, req *hound.SearchRequest) (*hound.SearchResponse, error) {

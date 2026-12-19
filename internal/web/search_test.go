@@ -10,11 +10,12 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/encoding/protojson"
+
 	"github.com/hound-search/hound"
 	"github.com/hound-search/hound/houndconnect"
 	"github.com/hound-search/hound/internal/config"
 	"github.com/hound-search/hound/internal/searcher"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func TestSearchRPC(t *testing.T) {
