@@ -55,7 +55,8 @@ time=... level=INFO msg="Running server" url=http://localhost:6080
 
 4. By default, hound hosts a web ui at http://localhost:6080 . Open it in your browser, and start searching.
 
-`houndd` writes text logs to stderr by default. Logging can be configured with:
+`houndd` writes text logs to stderr by default. Text logs are colorized only
+when the selected log stream is a terminal. Logging can be configured with:
 
 | Flag | Default | Values |
 | --- | --- | --- |
