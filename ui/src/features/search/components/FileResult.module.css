@@ -1,0 +1,66 @@
+.file {
+    min-width: 0;
+    max-width: 100%;
+    border: 1px solid #ccc;
+    border-radius: 0.25rem;
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.5rem;
+}
+
+.toggle {
+    flex: 0 0 auto;
+    min-width: 2rem;
+    min-height: 2rem;
+    border: 1px solid currentColor;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+}
+
+.filename {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    color: inherit;
+}
+
+.toggle:focus-visible,
+.filename:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.badge {
+    flex: 0 0 auto;
+    padding: 0.125rem 0.375rem;
+    border: 1px solid #767676;
+    border-radius: 0.25rem;
+    font-size: 0.75rem;
+}
+
+.body {
+    min-width: 0;
+}
+
+.body > * {
+    border-top: 1px solid #ccc;
+    padding-block: 0.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+    .file,
+    .body > * {
+        border-color: #666;
+    }
+
+    .badge {
+        border-color: #999;
+    }
+}
