@@ -130,7 +130,7 @@ Agree these exports before parallel implementation; use generated message types 
 | `MatchBlock` | One coalesced group of context lines. |
 | `CodeLine` | Line-number source link, preserved text spacing, highlight segments. |
 | `HighlightedText` | Safe text/`mark` rendering; no HTML interpolation. |
-| `LoadMoreResults` | Loaded/available counts, disabled pending action, page error and retry. |
+| `LoadMoreResults` — complete | Loaded/available file counts and per-repository pending, error, and retry controls. |
 | `ExcludedFilesPage` | Single-repository selection and `useRepoExclusions` orchestration. |
 | `ExcludedFilesTable` | Semantic filename/reason table and source links. |
 | Shared `Icon`, `LoadingState`, `ErrorMessage`, `EmptyState` | Small reusable display primitives, accessible names/status behavior. |
@@ -219,7 +219,7 @@ For sequential implementation, follow the order below. Build the smallest result
 | 2 | `CodeLine` — complete | `HighlightedText` and source-link helper; line numbers and preserved whitespace. |
 | 3 | `MatchBlock` — complete | See implementation handoff below; coalescing helper and block rendering. |
 | 4 | `FileResult` — complete | See implementation handoff below; controlled disclosure, source link, generated badge, and context blocks. |
-| 5 | `LoadMoreResults` | Pagination props and callbacks; pending, error, and retry states. |
+| 5 | `LoadMoreResults` — complete | See implementation handoff below; counts, pending state, and local retry. |
 | 6 | `RepositoryResults` | `FileResult`, `LoadMoreResults`, and display-name helper. |
 | 7 | `ResultsToolbar` | Expand/collapse callbacks. |
 | 8 | `LoadingState`, `ErrorMessage`, `EmptyState` | Build each individually as needed by the results and pages. |
@@ -245,7 +245,7 @@ For every step:
 
 Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
 
-Next implement `LoadMoreResults`. Reuse the existing search-store pagination contract and the completed result-component contracts described below.
+Next implement `RepositoryResults`. Reuse `FileResult` and `LoadMoreResults`, and keep expansion and RPC ownership in their respective ancestors.
 
 ## Implementation status and handoff
 
@@ -333,11 +333,28 @@ Integration contract:
 
 Verification completed: repository-root `make` (TypeScript, Vite, and Go binary builds completed; Go reported nonfatal sandbox warnings writing module stat-cache metadata), `npm test --prefix ui` (12 files, 70 tests passed), and `npm run lint --prefix ui` (passed). No browser layout checks or Go test suite were run for this isolated component.
 
-### Next: LoadMoreResults (step 5)
+### Completed: LoadMoreResults (step 5)
 
-Implement `features/search/components/LoadMoreResults.tsx` with explicit props and a colocated CSS Module/test. Receive loaded/available file counts, pending state, page error, and a load/retry callback from the parent; do not call RPC directly. Reuse `searchStore` pagination semantics, retain visible results on errors, disable pending actions, and label pagination “Load more files” rather than promising all results. Document exact props for RepositoryResults. File counts are not line-match counts and may reflect the server matching-line cap.
+Changed/added files:
 
-Display-name helpers, result ordering/formatters, all other components, expansion ownership, and application integration remain unimplemented. Packages B/C must reuse the completed FileResult, coalescing, MatchBlock, source-link, CodeLine, and highlighting interfaces rather than replace them without coordinating consumers.
+- `ui/src/features/search/components/LoadMoreResults.tsx`: named exports `LoadMoreResults` and `LoadMoreResultsProps = { loadedFiles: number; availableFiles: number; pagination?: RepoPagination; onLoadMore: () => void }`. `RepoPagination` is imported as a type from the existing search store.
+- `ui/src/features/search/components/LoadMoreResults.module.css`: wrapping controls, visible keyboard focus, disabled styling, and a locally styled light/dark error message.
+- Colocated `LoadMoreResults.test.tsx`: file counts, pending status and disabled activation, count updates after loading, safe error text, retry callback, and missing/exhausted pagination (including a count shortfall).
+- `ui/plan.md`: completion status and next-component handoff.
+
+Integration contract:
+
+- In `RepositoryResults`, place the footer after the file list. Pass `loadedFiles={result.files.length}`, `availableFiles={result.filesWithMatch}`, the repository's `pagination` entry (`state.pagination.get(result.repo)` upstream), and a callback bound to that repository (`() => { void loadMore(result.repo); }` upstream). The callback is used for both load and retry; `LoadMoreResults` does not call hooks or RPCs.
+- Keep the footer mounted during pending, error, and exhausted states. Counts remain visible and are announced through a status region. Only `pagination.hasMore` controls whether there is an action: do not infer it from counts, since an empty page can stop pagination before the reported total is reached. Counts represent files, not matching lines, and may reflect the server's matching-line cap.
+- The native button is disabled while a page is pending. A failed page exposes a local alert with the store's error detail and a retry button when more pages are possible. Keep previously loaded files mounted on pending/error; a revision-change error directs users to run the search again. The search store still owns request deduplication, results, and retries.
+
+Verification completed: repository-root `make` passed; `npm test --prefix ui` passed (13 files, 73 tests); `npm run lint --prefix ui` exited successfully with two warnings in unchanged `useRepoExclusions.ts` and `ConfigProvider.tsx`. Browser checks, the Go test suite, and application integration were not run for this isolated component.
+
+### Next: RepositoryResults (step 6)
+
+Implement `ui/src/features/search/components/RepositoryResults.tsx` with a colocated CSS Module and test. Compose the repository heading (use the shared display-name fallback from package B), a bulk file-body toggle, one `FileResult` per file keyed by filename, and the `LoadMoreResults` footer. Pass indexed revision, repository metadata, and the submitted highlight pattern through to each file. Use controlled expansion state and callbacks so the later results-tree owner can implement repository/global choices; the bulk action leaves file headers visible. Test with typed fixtures and stub callbacks, including rerendering on append and retaining files during pending and page errors. Document the component's exact props for `SearchResults`.
+
+Display-name fallback, result ordering/formatters, the remaining components, expansion ownership, and application integration remain unimplemented. Packages B/C must reuse the completed result interfaces rather than replace them without coordinating consumers.
 
 ## Verification and completion
 
