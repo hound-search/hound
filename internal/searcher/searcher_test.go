@@ -49,6 +49,20 @@ func TestBuildUpdatesProgress(t *testing.T) {
 		},
 	}
 
+	brokenCache := filepath.Join(dbpath, vcsDirFor(cfg.Repos["broken"]))
+	unusedCache := filepath.Join(dbpath, "vcs-"+hashFor("removed"))
+	unusedLink := filepath.Join(dbpath, "vcs-"+hashFor("removed local"))
+	unrelated := filepath.Join(dbpath, "vcs-not-a-cache")
+	for _, dir := range []string{brokenCache, unusedCache, unrelated} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	target := t.TempDir()
+	if err := os.Symlink(target, unusedLink); err != nil {
+		t.Fatal(err)
+	}
+
 	builder := MakeAll(cfg)
 	searchers, errs, err := builder.Build()
 	if err != nil {
@@ -70,6 +84,17 @@ func TestBuildUpdatesProgress(t *testing.T) {
 	}
 	if len(errs) != 1 || errs["broken"] == nil {
 		t.Fatalf("errs = %v, want only the broken repo to fail", errs)
+	}
+
+	for _, path := range []string{unusedCache, unusedLink} {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Errorf("expected %s to be reaped, got %v", path, err)
+		}
+	}
+	for _, path := range []string{brokenCache, unrelated, target, filepath.Join(dbpath, vcsDirFor(cfg.Repos["one"]))} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("expected %s to be retained: %v", path, err)
+		}
 	}
 
 	snap := builder.Status()
