@@ -216,7 +216,7 @@ For sequential implementation, follow the order below. Build the smallest result
 | Order | Component | Dependencies and scope |
 | --- | --- | --- |
 | 1 | `HighlightedText` — complete | See implementation handoff below for exports, props, and verification. |
-| 2 | `CodeLine` | `HighlightedText` and source-link helper; line numbers and preserved whitespace. |
+| 2 | `CodeLine` — complete | `HighlightedText` and source-link helper; line numbers and preserved whitespace. |
 | 3 | `MatchBlock` | `CodeLine` and context-coalescing helper; render a coalesced context block. |
 | 4 | `FileResult` | `MatchBlock`; disclosure, source link, and generated-file defaults. |
 | 5 | `LoadMoreResults` | Pagination props and callbacks; pending, error, and retry states. |
@@ -245,7 +245,7 @@ For every step:
 
 Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
 
-Next implement `CodeLine` and its source-link helper. Reuse the completed `HighlightedText` and segmentation helper described below.
+Next implement `MatchBlock` and its context-coalescing helper. Reuse the completed `CodeLine`, source-link helper, and highlighting contracts described below.
 
 ## Implementation status and handoff
 
@@ -270,9 +270,33 @@ Integration contract:
 
 Verification completed: repository-root `make` (TypeScript, Vite, and Go binary builds), `npm test --prefix ui` (7 files, 52 tests passed), and `npm run lint --prefix ui` (passed). No browser layout checks or Go test suite were run for this isolated component.
 
-### Next: CodeLine (step 2)
+### Completed: CodeLine (step 2)
 
-Implement `shared/repositoryLinks.ts` and its relevant legacy URL fixtures, then `CodeLine` with explicit typed props and a colocated CSS Module/test. Reuse the pattern prop contract above. Keep line-number links separate from file disclosure controls, preserve source whitespace, and test context lines without highlights. Source-link and display-name helpers, context coalescing, all other components, and application integration remain unimplemented; package B must reuse the completed highlighting helper rather than replace its public interface without coordinating consumers.
+Changed/added files:
+
+- `ui/src/features/search/components/CodeLine.tsx`: named exports `CodeLine`, `CodeLineData = { number: number; content: string; isMatch: boolean }`, and `CodeLineProps = { line: CodeLineData; repo?: Repo | null; filename: string; revision?: string; pattern: RegExp | null }`.
+- `ui/src/features/search/components/CodeLine.module.css`: monospace, nonwrapping flex rows, aligned number gutter, tab spacing, visible keyboard focus, and light/dark number colors.
+- `ui/src/shared/repositoryLinks.ts`: `repositoryFileUrl(repo: Repo | null | undefined, filename: string, line?: number, revision?: string): string | undefined`.
+- Colocated `CodeLine.test.tsx` and `repositoryLinks.test.ts`: revision/line links, custom templates, SSH URLs/ports, wiki paths, missing metadata, unsafe destinations, safe source text/whitespace, context highlighting suppression, rerendering, and empty lines.
+- `ui/plan.md`: completion status and next-component handoff.
+
+Integration contract:
+
+- Pass repository metadata, result filename and indexed revision through the result tree. `CodeLine` performs no RPC or disclosure handling. Its only link is the number, with an accessible name including filename and line.
+- Reuse/export the `CodeLineData` type from `CodeLine.tsx` in the upcoming coalescing helper; do not create a competing shape. A type-only import does not add a runtime React dependency.
+- Pass the compiled submitted-search pattern down unchanged; only matching lines receive highlighting. Context and null-pattern lines remain plain text.
+- `MatchBlock` owns one horizontal overflow container for the entire block. Rows use intrinsic width and do not scroll individually. If numbers exceed five digits, set `--code-line-number-width` on the block to the largest number's digit count in `ch` so all gutters stay aligned.
+- Source URLs use generated `Repo.urlPattern.baseUrl` and `.anchor`; template variables are `{url}`, `{hostname}`, `{port}`, `{project}`, `{repo}`, `{path}`, `{rev}`, and `{anchor}`, plus `{line}`/`{filename}` in anchors. Values retain legacy raw encoding. Repeated variables are supported, and replacement values containing `$` remain literal.
+- SSH normalization, `.git` stripping, wiki `.md` removal and anchor suppression follow legacy behavior. Missing URL/template, unresolved variables, and non-web schemes return undefined; CodeLine renders a plain number. Callers should use the same fallback for file links. No default hosting URL is invented.
+- Display-name fallback is still pending in package B; `useRepos` was not changed. App integration waits for the parent components.
+
+Verification completed: repository-root `make` (TypeScript, Vite, and Go binary builds completed; Go reported nonfatal sandbox warnings when writing module stat-cache metadata), `npm test --prefix ui` (9 files, 63 tests passed), and `npm run lint --prefix ui`. No browser layout checks or Go test suite were run for this isolated component.
+
+### Next: MatchBlock (step 3)
+
+Implement `features/search/matchBlocks.ts` with `coalesceMatches(matches: readonly LineMatch[]): CodeLineData[][]` and typed overlap/disjoint-context fixtures, then `MatchBlock` with explicit props and a colocated CSS Module/test. Render the coalesced lines through `CodeLine`, forwarding repository, filename, revision, and submitted pattern. Own horizontal scrolling and any block-wide gutter sizing here. Preserve blank lines, source spacing, and matching-line flags when merging overlapping context.
+
+Context coalescing, display-name helpers, result ordering/formatters, all other components, and application integration remain unimplemented. Packages B/C must reuse the completed source-link, CodeLine, and highlighting interfaces rather than replace them without coordinating consumers.
 
 ## Verification and completion
 

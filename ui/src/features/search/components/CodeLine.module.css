@@ -1,0 +1,40 @@
+.line {
+    display: flex;
+    min-width: max-content;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    white-space: pre;
+    tab-size: 4;
+}
+
+.number {
+    flex: 0 0 auto;
+    box-sizing: content-box;
+    min-width: var(--code-line-number-width, 5ch);
+    padding-inline: 1ch 2ch;
+    color: #595959;
+    text-align: right;
+    text-decoration: none;
+    user-select: none;
+}
+
+a.number:hover {
+    text-decoration: underline;
+}
+
+a.number:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+
+.content {
+    font: inherit;
+    white-space: pre;
+}
+
+@media (prefers-color-scheme: dark) {
+    .number {
+        color: #b5b5b5;
+    }
+}
