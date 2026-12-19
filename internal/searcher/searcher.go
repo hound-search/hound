@@ -42,9 +42,10 @@ type Searcher struct {
 // This struct can either have a non-nil searcher or a non-nil error
 // depending on what newSearcher function returns.
 type searcherResult struct {
-	name     string
-	searcher *Searcher
-	err      error
+	name       string
+	searcher   *Searcher
+	err        error
+	keepLegacy bool
 }
 
 type empty struct{}
@@ -55,9 +56,10 @@ type limiter chan bool
  * these indexes can be 'claimed' and re-used by newly created searchers.
  */
 type foundRefs struct {
-	refs    []*index.IndexRef
-	claimed map[*index.IndexRef]bool
-	lock    sync.Mutex
+	refs         []*index.IndexRef
+	claimed      map[*index.IndexRef]bool
+	retainedURLs map[string]bool
+	lock         sync.Mutex
 }
 
 func makeLimiter(n int) limiter {
@@ -77,8 +79,10 @@ func (l limiter) Release() {
  * ref exists.
  */
 func (r *foundRefs) find(url, rev string) *index.IndexRef {
+	r.lock.Lock()
+	defer r.lock.Unlock()
 	for _, ref := range r.refs {
-		if ref.Url == url && ref.Rev == rev {
+		if !r.claimed[ref] && ref.Url == url && ref.Rev == rev {
 			return ref
 		}
 	}
@@ -96,6 +100,15 @@ func (r *foundRefs) claim(ref *index.IndexRef) {
 	r.claimed[ref] = true
 }
 
+func (r *foundRefs) retainURL(url string) {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	if r.retainedURLs == nil {
+		r.retainedURLs = make(map[string]bool)
+	}
+	r.retainedURLs[url] = true
+}
+
 /**
  * Delete the directorires associated with all IndexRefs that were
  * found in the dbpath but were not claimed during startup.
@@ -105,7 +118,7 @@ func (r *foundRefs) removeUnclaimed() error {
 	defer r.lock.Unlock()
 
 	for _, ref := range r.refs {
-		if r.claimed[ref] {
+		if r.claimed[ref] || r.retainedURLs[ref.Url] {
 			continue
 		}
 
@@ -330,11 +343,6 @@ func hashFor(name string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// Create a normalized name for the vcs directory of this repo.
-func vcsDirFor(repo *config.Repo) string {
-	return fmt.Sprintf("vcs-%s", hashFor(repo.Url))
-}
-
 // reapUnusedVCS removes only paths matching the managed VCS cache naming scheme.
 // RemoveAll removes a symlink itself, not its target (used by the local driver).
 func reapUnusedVCS(dbpath string, claimed map[string]bool) error {
@@ -385,8 +393,11 @@ func (b *Builder) Build() (map[string]*Searcher, map[string]error, error) {
 	}
 
 	claimedVCS := make(map[string]bool, n)
-	for _, repo := range cfg.Repos {
-		claimedVCS[vcsDirFor(repo)] = true
+	caches := make(map[string]repoCache, n)
+	for name, repo := range cfg.Repos {
+		cache := prepareCache(cfg.DbPath, repo)
+		caches[name] = cache
+		claimedVCS[filepath.Base(cache.dir)] = true
 	}
 
 	lim := makeLimiter(cfg.MaxConcurrentIndexers)
@@ -399,12 +410,15 @@ func (b *Builder) Build() (map[string]*Searcher, map[string]error, error) {
 	// Start new searchers for all repos in different go routines while
 	// respecting cfg.MaxConcurrentIndexers.
 	for name, repo := range cfg.Repos {
-		go newSearcherConcurrent(cfg.DbPath, name, repo, refs, lim, b, resultCh)
+		go newSearcherConcurrent(cfg.DbPath, name, repo, caches[name], refs, lim, b, resultCh)
 	}
 
 	// Collect the results on resultCh channel for all repos.
 	for i := 0; i < n; i++ {
 		r := <-resultCh
+		if r.keepLegacy {
+			claimedVCS[filepath.Base(caches[r.name].legacy)] = true
+		}
 		b.finish(r.name, r.err == nil)
 		snap := b.Status()
 		if r.err != nil {
@@ -436,9 +450,9 @@ func (b *Builder) Build() (map[string]*Searcher, map[string]error, error) {
 // Creates a new Searcher that is available for searches as soon as this returns.
 // This will pull or clone the target repo and start watching the repo for changes.
 func New(dbpath, name string, repo *config.Repo) (*Searcher, error) {
-	s, err := newSearcher(dbpath, name, repo, &foundRefs{}, makeLimiter(1))
+	s, _, err := newSearcher(dbpath, name, repo, prepareCache(dbpath, repo), &foundRefs{}, makeLimiter(1))
 	if err != nil {
-		return nil, err
+		return nil, poop.Chain(err)
 	}
 
 	s.begin()
@@ -449,20 +463,17 @@ func New(dbpath, name string, repo *config.Repo) (*Searcher, error) {
 // Update the vcs and reindex the given repo.
 func updateAndReindex(
 	s *Searcher,
-	dbpath,
-	vcsDir,
-	name,
-	rev string,
-	wd *vcs.WorkDir,
-	opt *index.IndexOptions,
+	dbpath, name, rev string,
+	cache repoCache,
 	lim limiter) (string, bool) {
 
 	// acquire a token from the rate limiter
 	lim.Acquire()
 	defer lim.Release()
 
+	defer cache.lock()()
 	repo := s.Repo
-	newRev, err := wd.PullOrClone(vcsDir, repo.Url)
+	newRev, err := cache.wd.PullOrClone(cache.dir, repo.Url)
 
 	if err != nil {
 		log.Printf("vcs pull error (%s - %s): %s", name, repo.Url, err)
@@ -475,8 +486,8 @@ func updateAndReindex(
 
 	log.Printf("Rebuilding %s for %s", name, newRev)
 	idx, err := buildAndOpenIndex(
-		opt,
-		wd.Walk(vcsDir, newRev),
+		indexOptions(repo, cache, newRev),
+		cache.wd.Walk(cache.dir, newRev),
 		nextIndexDir(dbpath),
 		repo.Url,
 		newRev)
@@ -496,59 +507,81 @@ func updateAndReindex(
 	return newRev, true
 }
 
-// Creates a new Searcher that is capable of re-claiming an existing index directory
-// from a set of existing manifests.
+func indexOptions(repo *config.Repo, cache repoCache, rev string) *index.IndexOptions {
+	autoFiles := repo.AutoGeneratedFiles
+	if len(autoFiles) == 0 {
+		autoFiles = cache.wd.AutoGeneratedFiles(cache.dir)
+	}
+	return &index.IndexOptions{
+		ExcludeDotFiles:    repo.ExcludeDotFiles,
+		SpecialFiles:       cache.wd.SpecialFiles(),
+		AutoGeneratedFiles: autoFiles,
+	}
+}
+
+func openRepoIndex(dbpath string, repo *config.Repo, cache repoCache, refs *foundRefs) (*index.Index, error) {
+	rev, err := cache.wd.PullOrClone(cache.dir, repo.Url)
+	if err != nil {
+		return nil, poop.Chain(err)
+	}
+	if ref := refs.find(repo.Url, rev); ref != nil {
+		idx, err := ref.Open()
+		if err == nil {
+			refs.claim(ref)
+		}
+		return idx, poop.Chain(err)
+	}
+	return buildAndOpenIndex(indexOptions(repo, cache, rev), cache.wd.Walk(cache.dir, rev), nextIndexDir(dbpath), repo.Url, rev)
+}
+
+// Open a saved index only if it matches the old checkout's revision. A URL
+// can have several indexes, so the URL alone is not enough to select one.
+func openLegacyIndex(repo *config.Repo, cache repoCache, refs *foundRefs) (*index.Index, error) {
+	rev, err := cache.wd.HeadRev(cache.legacy)
+	if err != nil {
+		return nil, poop.Chain(err)
+	}
+	ref := refs.find(repo.Url, rev)
+	if ref == nil {
+		return nil, poop.New("no saved index matches the legacy checkout")
+	}
+	idx, err := ref.Open()
+	if err == nil {
+		refs.claim(ref)
+	}
+	return idx, poop.Chain(err)
+}
+
+// The second result reports whether startup should retain the legacy cache.
 func newSearcher(
 	dbpath, name string,
 	repo *config.Repo,
+	cache repoCache,
 	refs *foundRefs,
-	lim limiter) (*Searcher, error) {
-
-	vcsDir := filepath.Join(dbpath, vcsDirFor(repo))
-
+	lim limiter) (*Searcher, bool, error) {
 	log.Printf("Searcher started for %s", name)
+	if cache.err != nil {
+		if cache.legacy != "" {
+			refs.retainURL(repo.Url)
+		}
+		return nil, cache.legacy != "", poop.Chain(cache.err)
+	}
+	defer cache.lock()()
 
-	wd, err := vcs.New(repo.Vcs, repo.VcsConfig())
+	idx, err := openRepoIndex(dbpath, repo, cache, refs)
+	keepLegacy := err != nil && cache.legacy != ""
+	if keepLegacy {
+		refs.retainURL(repo.Url)
+		fallback, fallbackErr := openLegacyIndex(repo, cache, refs)
+		if fallbackErr == nil {
+			log.Printf("VCS migration for %s failed; serving saved index: %v", name, err)
+			idx, err = fallback, nil
+		}
+	}
 	if err != nil {
-		return nil, err
+		return nil, keepLegacy, poop.Chain(err)
 	}
-
-	rev, err := wd.PullOrClone(vcsDir, repo.Url)
-	if err != nil {
-		return nil, err
-	}
-
-	var autoFiles []string
-	if len(repo.AutoGeneratedFiles) > 0 {
-		autoFiles = repo.AutoGeneratedFiles
-	} else {
-		autoFiles = wd.AutoGeneratedFiles(vcsDir)
-	}
-
-	opt := &index.IndexOptions{
-		ExcludeDotFiles:    repo.ExcludeDotFiles,
-		SpecialFiles:       wd.SpecialFiles(),
-		AutoGeneratedFiles: autoFiles,
-	}
-
-	var idxDir string
-	ref := refs.find(repo.Url, rev)
-	if ref == nil {
-		idxDir = nextIndexDir(dbpath)
-	} else {
-		idxDir = ref.Dir()
-		refs.claim(ref)
-	}
-
-	idx, err := buildAndOpenIndex(
-		opt,
-		wd.Walk(vcsDir, rev),
-		idxDir,
-		repo.Url,
-		rev)
-	if err != nil {
-		return nil, err
-	}
+	rev := idx.Ref.Rev
 
 	s := &Searcher{
 		idx:        idx,
@@ -584,7 +617,7 @@ func newSearcher(
 			}
 
 			// attempt to update and reindex this searcher
-			newRev, ok := updateAndReindex(s, dbpath, vcsDir, name, rev, wd, opt, lim)
+			newRev, ok := updateAndReindex(s, dbpath, name, rev, cache, lim)
 			if !ok {
 				continue
 			}
@@ -601,7 +634,7 @@ func newSearcher(
 		}
 	}()
 
-	return s, nil
+	return s, keepLegacy, nil
 }
 
 // This function is a wrapper around `newSearcher` function.
@@ -610,6 +643,7 @@ func newSearcher(
 func newSearcherConcurrent(
 	dbpath, name string,
 	repo *config.Repo,
+	cache repoCache,
 	refs *foundRefs,
 	lim limiter,
 	builder *Builder,
@@ -621,17 +655,11 @@ func newSearcherConcurrent(
 
 	builder.start(name)
 
-	s, err := newSearcher(dbpath, name, repo, refs, lim)
-	if err != nil {
-		resultCh <- searcherResult{
-			name: name,
-			err:  err,
-		}
-		return
-	}
-
+	s, keepLegacy, err := newSearcher(dbpath, name, repo, cache, refs, lim)
 	resultCh <- searcherResult{
-		name:     name,
-		searcher: s,
+		name:       name,
+		searcher:   s,
+		err:        err,
+		keepLegacy: keepLegacy,
 	}
 }
