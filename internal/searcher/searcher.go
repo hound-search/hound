@@ -296,13 +296,10 @@ func findExistingRefs(dbpath string) (*foundRefs, error) {
 // one will be built.
 func buildAndOpenIndex(
 	opt *index.IndexOptions,
-	dbpath,
-	vcsDir,
-	idxDir,
-	url,
-	rev string) (*index.Index, error) {
+	walk vcs.Walk,
+	idxDir, url, rev string) (*index.Index, error) {
 	if _, err := os.Stat(idxDir); err != nil {
-		r, err := index.Build(opt, idxDir, vcsDir, url, rev)
+		r, err := index.Build(opt, idxDir, walk, url, rev)
 		if err != nil {
 			return nil, err
 		}
@@ -455,8 +452,7 @@ func updateAndReindex(
 	log.Printf("Rebuilding %s for %s", name, newRev)
 	idx, err := buildAndOpenIndex(
 		opt,
-		dbpath,
-		vcsDir,
+		wd.Walk(vcsDir, newRev),
 		nextIndexDir(dbpath),
 		repo.Url,
 		newRev)
@@ -522,8 +518,7 @@ func newSearcher(
 
 	idx, err := buildAndOpenIndex(
 		opt,
-		dbpath,
-		vcsDir,
+		wd.Walk(vcsDir, rev),
 		idxDir,
 		repo.Url,
 		rev)
