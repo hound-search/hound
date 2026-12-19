@@ -10,9 +10,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/kellegous/poop"
 
 	"github.com/hound-search/hound/internal/config"
 	"github.com/hound-search/hound/internal/index"
@@ -335,6 +338,32 @@ func vcsDirFor(repo *config.Repo) string {
 	return fmt.Sprintf("vcs-%s", hashFor(repo.Url))
 }
 
+// reapUnusedVCS removes only paths matching the managed VCS cache naming scheme.
+// RemoveAll removes a symlink itself, not its target (used by the local driver).
+func reapUnusedVCS(dbpath string, claimed map[string]bool) error {
+	entries, err := os.ReadDir(dbpath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return poop.Chain(err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		digest, ok := strings.CutPrefix(name, "vcs-")
+		if !ok || len(digest) != sha1.Size*2 || strings.Trim(digest, "0123456789abcdef") != "" || claimed[name] {
+			continue
+		}
+		if !entry.IsDir() && entry.Type()&os.ModeSymlink == 0 {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(dbpath, name)); err != nil {
+			return poop.Chain(err)
+		}
+	}
+	return nil
+}
+
 // Build makes a searcher for each repo in the Config. This function kind of has
 // a notion of partial errors. First, if the error returned is non-nil then a
 // fatal error has occurred and no other return values are valid. If an error
@@ -356,6 +385,11 @@ func (b *Builder) Build() (map[string]*Searcher, map[string]error, error) {
 	refs, err := findExistingRefs(cfg.DbPath)
 	if err != nil {
 		return nil, nil, err
+	}
+
+	claimedVCS := make(map[string]bool, n)
+	for _, repo := range cfg.Repos {
+		claimedVCS[vcsDirFor(repo)] = true
 	}
 
 	lim := makeLimiter(cfg.MaxConcurrentIndexers)
@@ -389,6 +423,9 @@ func (b *Builder) Build() (map[string]*Searcher, map[string]error, error) {
 
 	if err := refs.removeUnclaimed(); err != nil {
 		return nil, nil, err
+	}
+	if err := reapUnusedVCS(cfg.DbPath, claimedVCS); err != nil {
+		return nil, nil, poop.Chain(err)
 	}
 
 	// after all the repos are in good shape, we start their polling
