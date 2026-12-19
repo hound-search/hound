@@ -32,24 +32,40 @@ export function compileHighlightPattern({
 }
 
 /** Preserve all source text; ignore empty matches and never mutate the caller's regex. */
-export function segmentHighlights(text: string, pattern: RegExp | null): HighlightSegment[] {
+export function segmentHighlights(
+    text: string,
+    pattern: RegExp | null
+): HighlightSegment[] {
     if (!text) return [];
     if (!pattern) return [{ text, isMatch: false }];
 
-    const matcher = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
+    const matcher = new RegExp(
+        pattern.source,
+        pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`
+    );
     const segments: HighlightSegment[] = [];
     let cursor = 0;
     for (let match = matcher.exec(text); match; match = matcher.exec(text)) {
         if (!match[0].length) {
             // RegExp.exec does not advance empty matches. Respect Unicode code points.
             const codePoint = text.codePointAt(matcher.lastIndex);
-            matcher.lastIndex += (matcher.unicode || matcher.flags.includes("v")) && codePoint !== undefined && codePoint > 0xffff ? 2 : 1;
+            matcher.lastIndex +=
+                (matcher.unicode || matcher.flags.includes("v")) &&
+                codePoint !== undefined &&
+                codePoint > 0xffff
+                    ? 2
+                    : 1;
             continue;
         }
-        if (match.index > cursor) segments.push({ text: text.slice(cursor, match.index), isMatch: false });
+        if (match.index > cursor)
+            segments.push({
+                text: text.slice(cursor, match.index),
+                isMatch: false,
+            });
         segments.push({ text: match[0], isMatch: true });
         cursor = match.index + match[0].length;
     }
-    if (cursor < text.length) segments.push({ text: text.slice(cursor), isMatch: false });
+    if (cursor < text.length)
+        segments.push({ text: text.slice(cursor), isMatch: false });
     return segments;
 }

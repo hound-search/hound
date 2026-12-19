@@ -16,31 +16,54 @@ describe("highlighting", () => {
     });
 
     it("supports regex, literal escaping, ignore case, and leading Go flags", () => {
-        expect(highlighted("CAT cot", "c.t", { ignoreCase: true }).filter(s => s.isMatch).map(s => s.text)).toEqual(["CAT", "cot"]);
-        expect(highlighted("a.b axb", "a.b", { literalSearch: true })[0]).toEqual({ text: "a.b", isMatch: true });
-        expect(highlighted("A\nb", "(?i)(?ms)^a.b$")).toEqual([{ text: "A\nb", isMatch: true }]);
+        expect(
+            highlighted("CAT cot", "c.t", { ignoreCase: true })
+                .filter((s) => s.isMatch)
+                .map((s) => s.text)
+        ).toEqual(["CAT", "cot"]);
+        expect(
+            highlighted("a.b axb", "a.b", { literalSearch: true })[0]
+        ).toEqual({ text: "a.b", isMatch: true });
+        expect(highlighted("A\nb", "(?i)(?ms)^a.b$")).toEqual([
+            { text: "A\nb", isMatch: true },
+        ]);
         const punctuation = "[a] \\ .*+?^${}()|";
-        expect(highlighted(punctuation, punctuation, { literalSearch: true })).toEqual([{ text: punctuation, isMatch: true }]);
-        expect(highlighted("(?i)", "(?i)", { literalSearch: true })[0].isMatch).toBe(true);
+        expect(
+            highlighted(punctuation, punctuation, { literalSearch: true })
+        ).toEqual([{ text: punctuation, isMatch: true }]);
+        expect(
+            highlighted("(?i)", "(?i)", { literalSearch: true })[0].isMatch
+        ).toBe(true);
     });
 
     it("falls back for empty, invalid, and unsupported patterns", () => {
         for (const query of ["", "[", "(?P<name>foo)", "(?U)foo"]) {
-            expect(highlighted("foo", query)).toEqual([{ text: "foo", isMatch: false }]);
+            expect(highlighted("foo", query)).toEqual([
+                { text: "foo", isMatch: false },
+            ]);
         }
         expect(highlighted("", "foo")).toEqual([]);
     });
 
     it("terminates zero-length matches without losing later matches or Unicode text", () => {
-        expect(highlighted("ab", "(?=a)|b")).toEqual([{ text: "a", isMatch: false }, { text: "b", isMatch: true }]);
-        expect(segmentHighlights("😀b", /(?:)/gu)).toEqual([{ text: "😀b", isMatch: false }]);
-        expect(highlighted("ab", "$")).toEqual([{ text: "ab", isMatch: false }]);
+        expect(highlighted("ab", "(?=a)|b")).toEqual([
+            { text: "a", isMatch: false },
+            { text: "b", isMatch: true },
+        ]);
+        expect(segmentHighlights("😀b", /(?:)/gu)).toEqual([
+            { text: "😀b", isMatch: false },
+        ]);
+        expect(highlighted("ab", "$")).toEqual([
+            { text: "ab", isMatch: false },
+        ]);
     });
 
     it("does not consume shared regex state across lines", () => {
         const pattern = /a/g;
         pattern.lastIndex = 5;
-        expect(segmentHighlights("a", pattern)).toEqual(segmentHighlights("a", pattern));
+        expect(segmentHighlights("a", pattern)).toEqual(
+            segmentHighlights("a", pattern)
+        );
         expect(pattern.lastIndex).toBe(5);
     });
 });

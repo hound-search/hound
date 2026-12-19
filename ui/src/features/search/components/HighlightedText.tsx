@@ -12,8 +12,12 @@ export function HighlightedText({ text, pattern }: HighlightedTextProps) {
         <span className={styles.text}>
             {segmentHighlights(text, pattern).map((segment, index) =>
                 segment.isMatch ? (
-                    <mark className={styles.match} key={index}>{segment.text}</mark>
-                ) : segment.text
+                    <mark className={styles.match} key={index}>
+                        {segment.text}
+                    </mark>
+                ) : (
+                    segment.text
+                )
             )}
         </span>
     );

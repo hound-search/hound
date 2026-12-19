@@ -200,9 +200,7 @@ describe("useRepoExclusions", () => {
         const second = setup();
         let client = first.client;
         const wrapper = ({ children }: { children: ReactNode }) => (
-            <ClientProvider client={client}>
-                {children}
-            </ClientProvider>
+            <ClientProvider client={client}>{children}</ClientProvider>
         );
         const initial = deferred();
         first.getExclusions.mockReturnValue(initial.promise);
