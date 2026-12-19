@@ -18,7 +18,7 @@ ASSETS := internal/ui/dist_v1/.build \
 
 ALL: bin/hound bin/houndd
 
-.PHONY: all ui proto dev test lint fmt clean validate always-build
+.PHONY: all ui proto dev test lint fmt fmt-go clean validate always-build
 
 ui: $(ASSETS)
 
@@ -68,10 +68,16 @@ lint: $(BE_PROTOS) $(ASSETS)
 	go tool golangci-lint run ./...
 	cd ui && npm run lint
 
-fmt: node_modules/build
+fmt: fmt-go node_modules/build
 	./node_modules/.bin/prettier --write \
 		'ui/**/*.{js,jsx,ts,tsx,css,scss,html,json}' \
 		'internal/ui/assets/**/*.{js,jsx,css}'
+
+fmt-go:
+	module=$$(go list -m) && \
+	find . \( -name .git -o -name node_modules -o -name vendor \) -prune -o \
+		-type f -name '*.go' $(foreach file,$(BE_PROTOS),! -path './$(file)') \
+		-exec go tool goimports -local "$$module/" -w {} +
 
 validate: test lint
 

@@ -17,11 +17,13 @@ When you send a pull request, please be sure to include:
 -   keep code comments to a minimal. only include comments when there is a subtle detail that humans are likely to miss. otherwise, aim for code that is easily understood without comments.
 -   one or more examples, if necessary.
 
-### Formatting frontend code
+### Formatting code
 
-Run `make fmt` from the repository root to format the modern UI and legacy frontend assets. The target uses the
-root package's lockfile-pinned Prettier and `.prettierrc`. If your editor formats on save, use that same local Prettier
-installation and config to avoid unrelated formatting changes.
+Run `make fmt` from the repository root to format Go and frontend code. For Go only, run `make fmt-go`.
+It uses the module's `goimports` tool and groups local imports separately.
+
+Frontend formatting uses the root package's lockfile-pinned Prettier and `.prettierrc`. If your editor formats on
+save, use that same local Prettier installation and config to avoid unrelated formatting changes.
 
 ### Opting in to a Docker build
 
