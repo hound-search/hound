@@ -6,27 +6,56 @@ import { useClient } from "./useClient";
 import type { ConfigState } from "./useConfig";
 import { ConfigContext } from "./useConfig";
 
-type RequestState = Omit<ConfigState, "refresh"> & { client: Client };
+type RequestState = Omit<ConfigState, "refresh"> & {
+    client: Client;
+    revision: number;
+};
 
-export function ConfigProvider({ children }: { children: ReactNode }) {
-    const client = useClient();
-    const [revision, setRevision] = useState(0);
-    const [state, setState] = useState<RequestState>({
+function pendingConfig(client: Client, revision: number): RequestState {
+    return {
         client,
+        revision,
         config: undefined,
         isLoading: true,
         error: undefined,
-    });
-    const refresh = useCallback(() => setRevision((value) => value + 1), []);
+    };
+}
 
-    useEffect(() => {
-        const controller = new AbortController();
+export function ConfigProvider({ children }: { children: ReactNode }) {
+    const client = useClient();
+    const [state, setState] = useState(() => pendingConfig(client, 0));
+    const { revision, config, isLoading, error } = state;
+
+    // Reset before rendering consumers, without remounting them or exposing stale config.
+    if (state.client !== client) {
+        setState(pendingConfig(client, revision + 1));
+    }
+
+    const refresh = useCallback(() => {
         setState((previous) => ({
-            client,
-            config: previous.client === client ? previous.config : undefined,
+            ...previous,
+            revision: previous.revision + 1,
             isLoading: true,
             error: undefined,
         }));
+    }, []);
+
+    useEffect(() => {
+        const controller = new AbortController();
+
+        function settle(result: Pick<RequestState, "config" | "error">) {
+            if (controller.signal.aborted) return;
+            setState((previous) =>
+                previous.revision === revision
+                    ? {
+                          ...previous,
+                          config: result.config ?? previous.config,
+                          error: result.error,
+                          isLoading: false,
+                      }
+                    : previous
+            );
+        }
 
         async function load() {
             try {
@@ -34,30 +63,14 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
                     {},
                     { signal: controller.signal }
                 );
-                if (!controller.signal.aborted) {
-                    setState({
-                        client,
-                        config,
-                        isLoading: false,
-                        error: undefined,
-                    });
-                }
+                settle({ config, error: undefined });
             } catch (error) {
-                if (!controller.signal.aborted) {
-                    setState((previous) => ({
-                        ...previous,
-                        isLoading: false,
-                        error: ConnectError.from(error),
-                    }));
-                }
+                settle({ config: undefined, error: ConnectError.from(error) });
             }
         }
         void load();
         return () => controller.abort();
     }, [client, revision]);
-
-    // Never expose configuration belonging to a replaced client.
-    const config = state.client === client ? state.config : undefined;
     useEffect(() => {
         if (config === undefined) return;
         const previousTitle = document.title;
@@ -68,13 +81,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     }, [config]);
 
     const value = useMemo<ConfigState>(
-        () => ({
-            config,
-            isLoading: state.client !== client || state.isLoading,
-            error: state.client === client ? state.error : undefined,
-            refresh,
-        }),
-        [client, config, state, refresh]
+        () => ({ config, isLoading, error, refresh }),
+        [config, isLoading, error, refresh]
     );
 
     return (

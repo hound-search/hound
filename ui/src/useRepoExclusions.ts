@@ -16,36 +16,70 @@ export type RepoExclusionsState = {
 type RequestState = Omit<RepoExclusionsState, "refresh"> & {
     client: Client;
     repo: string;
+    revision: number;
 };
+
+function initialRequest(
+    client: Client,
+    repo: string,
+    revision: number
+): RequestState {
+    return {
+        client,
+        repo,
+        revision,
+        exclusions: [],
+        isLoading: !!repo,
+        error: undefined,
+    };
+}
 
 /** Fetches on selection. Omit repo (or pass an empty string) to disable fetching. */
 export function useRepoExclusions(repo?: string | null): RepoExclusionsState {
     const client = useClient();
     const name = repo ?? "";
-    const [revision, setRevision] = useState(0);
-    const [state, setState] = useState<RequestState>({
-        client,
-        repo: name,
-        exclusions: [],
-        isLoading: !!name,
-        error: undefined,
-    });
+    const [state, setState] = useState(() => initialRequest(client, name, 0));
+    const { revision, exclusions, isLoading, error } = state;
+
+    // Reset before committing results for a different repository or server.
+    if (state.client !== client || state.repo !== name) {
+        setState(initialRequest(client, name, revision + 1));
+    }
+
     const refresh = useCallback(() => {
-        if (name) setRevision((value) => value + 1);
+        if (!name) return;
+        setState((previous) =>
+            previous.repo === name
+                ? {
+                      ...previous,
+                      revision: previous.revision + 1,
+                      isLoading: true,
+                      error: undefined,
+                  }
+                : previous
+        );
     }, [name]);
 
     useEffect(() => {
+        if (!name) return;
         const controller = new AbortController();
-        setState((previous) => ({
-            client,
-            repo: name,
-            exclusions:
-                name && previous.client === client && previous.repo === name
-                    ? previous.exclusions
-                    : [],
-            isLoading: !!name,
-            error: undefined,
-        }));
+
+        function settle(
+            exclusions: Exclusion[] | undefined,
+            error: ConnectError | undefined
+        ) {
+            if (controller.signal.aborted) return;
+            setState((previous) =>
+                previous.revision === revision
+                    ? {
+                          ...previous,
+                          exclusions: exclusions ?? previous.exclusions,
+                          isLoading: false,
+                          error,
+                      }
+                    : previous
+            );
+        }
 
         async function load() {
             try {
@@ -53,35 +87,14 @@ export function useRepoExclusions(repo?: string | null): RepoExclusionsState {
                     { repo: name },
                     { signal: controller.signal }
                 );
-                if (!controller.signal.aborted) {
-                    setState({
-                        client,
-                        repo: name,
-                        exclusions: response.exclusions,
-                        isLoading: false,
-                        error: undefined,
-                    });
-                }
+                settle(response.exclusions, undefined);
             } catch (error) {
-                if (!controller.signal.aborted) {
-                    setState((previous) => ({
-                        ...previous,
-                        isLoading: false,
-                        error: ConnectError.from(error),
-                    }));
-                }
+                settle(undefined, ConnectError.from(error));
             }
         }
-        if (name) void load();
+        void load();
         return () => controller.abort();
     }, [client, name, revision]);
 
-    // Never display exclusions or errors for a different repository/server.
-    const current = state.client === client && state.repo === name;
-    return {
-        exclusions: current && name ? state.exclusions : [],
-        isLoading: !!name && (!current || state.isLoading),
-        error: current && name ? state.error : undefined,
-        refresh,
-    };
+    return { exclusions, isLoading, error, refresh };
 }
