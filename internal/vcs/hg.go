@@ -9,7 +9,7 @@ import (
 )
 
 func init() {
-	Register(newHg, "hg", "mercurial")
+	register[MercurialDriver](newHg, "hg", "mercurial")
 }
 
 type MercurialDriver struct{}

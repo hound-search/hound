@@ -11,7 +11,7 @@ import (
 )
 
 func init() {
-	Register(newSvn, "svn", "subversion")
+	register[SVNDriver](newSvn, "svn", "subversion")
 }
 
 type SVNDriver struct {

@@ -19,7 +19,7 @@ const (
 var headBranchRegexp = regexp.MustCompile(`HEAD branch: (?P<branch>.+)`)
 
 func init() {
-	Register(newGit, "git")
+	register[GitDriver](newGit, "git")
 }
 
 type GitDriver struct {

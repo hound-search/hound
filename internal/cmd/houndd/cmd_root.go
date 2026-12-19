@@ -96,8 +96,17 @@ func runRoot(cmd *cobra.Command, flags *rootFlags) error {
 	ctx := cmd.Context()
 
 	var cfg config.Config
-	if err := cfg.LoadFromFile(flags.ConfigPath); err != nil {
+	issues, err := cfg.LoadFromFile(flags.ConfigPath)
+	if err != nil {
 		return poop.Chain(err)
+	}
+
+	for _, issue := range issues {
+		slog.Warn("config warning",
+			slog.String("file", flags.ConfigPath),
+			slog.String("path", issue.Path),
+			slog.String("code", issue.Code.String()),
+			slog.String("message", issue.Message))
 	}
 
 	// Shared with the web server so indexing progress can be polled
