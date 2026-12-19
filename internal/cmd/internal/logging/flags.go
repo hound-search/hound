@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/kellegous/poop"
+	"github.com/lmittmann/tint"
+	"github.com/mattn/go-isatty"
 	"github.com/spf13/pflag"
 )
 
@@ -63,12 +65,7 @@ func (f *Flags) Register(fs *pflag.FlagSet) {
 }
 
 func (f *Flags) Logger() *slog.Logger {
-	return slog.New(
-		f.Format.handlerFor(
-			f.To.writer(),
-			&slog.HandlerOptions{
-				Level: f.Level.Level,
-			}))
+	return slog.New(f.Format.handlerFor(f.To.writer(), f.Level.Level))
 }
 
 type To string
@@ -125,12 +122,16 @@ const (
 	FormatJSON Format = "json"
 )
 
-func (f Format) handlerFor(w io.Writer, opts *slog.HandlerOptions) slog.Handler {
+func (f Format) handlerFor(w io.Writer, level slog.Level) slog.Handler {
 	switch f {
 	case FormatText:
-		return slog.NewTextHandler(w, opts)
+		// Tint enables color by default. Keep the existing text format when redirected.
+		if file, ok := w.(*os.File); ok && isatty.IsTerminal(file.Fd()) {
+			return tint.NewTextHandler(w, &tint.Options{Level: level})
+		}
+		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: level})
 	case FormatJSON:
-		return slog.NewJSONHandler(w, opts)
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level})
 	default:
 		panic(fmt.Sprintf("invalid format: %s", f))
 	}
