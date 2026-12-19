@@ -5,10 +5,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hound-search/hound/internal/build"
 	"github.com/kellegous/poop"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+
+	"github.com/hound-search/hound/internal/build"
 )
 
 type versionFlags struct {

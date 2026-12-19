@@ -8,9 +8,10 @@ import (
 	"regexp"
 	"strings"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/hound-search/hound/internal/config"
 	"github.com/hound-search/hound/internal/index"
-	"golang.org/x/sync/errgroup"
 )
 
 type Response struct {

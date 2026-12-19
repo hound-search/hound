@@ -4,8 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hound-search/hound/internal/index"
 	"golang.org/x/sync/errgroup"
+
+	"github.com/hound-search/hound/internal/index"
 )
 
 type RepoSearchResult struct {

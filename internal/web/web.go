@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+
 	"github.com/hound-search/hound/houndconnect"
 	"github.com/hound-search/hound/internal/api"
 	"github.com/hound-search/hound/internal/config"

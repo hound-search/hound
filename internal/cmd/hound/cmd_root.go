@@ -6,13 +6,14 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/kellegous/poop"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
 	"github.com/hound-search/hound/internal/client"
 	"github.com/hound-search/hound/internal/cmd/internal"
 	"github.com/hound-search/hound/internal/cmd/internal/logging"
 	"github.com/hound-search/hound/internal/index"
-	"github.com/kellegous/poop"
-	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
 )
 
 func Execute() {
