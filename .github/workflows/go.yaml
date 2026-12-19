@@ -38,7 +38,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    if: github.event_name != 'push' || !github.event.deleted
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !github.event.deleted)
     outputs:
       publish: ${{ steps.prep.outputs.publish }}
       image: ${{ steps.prep.outputs.image }}

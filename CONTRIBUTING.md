@@ -17,6 +17,12 @@ When you send a pull request, please be sure to include:
 -   keep code comments to a minimal. only include comments when there is a subtle detail that humans are likely to miss. otherwise, aim for code that is easily understood without comments.
 -   one or more examples, if necessary.
 
+### Opting in to a Docker build
+
+Pull requests do not build Docker images by default. To build one before merging, open **Actions → Go → Run workflow**
+and select your PR branch, or run `gh workflow run go.yaml --ref <branch>`. You need write access, and the branch must
+be in this repository. Manual runs build both AMD64 and ARM64 images without publishing them.
+
 ## More
 
 Hound is a volunteer effort. We do our best to try and review contributions in a timely manner. Any code or feedback
