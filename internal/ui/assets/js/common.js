@@ -43,6 +43,19 @@ export function ReposFromParam(repos) {
     });
 }
 
+// Wildcard filters such as "project/subproject/*" have no matching option in
+// the repo picker, so keep them as-is instead of dropping them as unknown.
+export function ValidRepos(repos, allRepos) {
+    var seen = {};
+    return repos.filter(function (repo) {
+        if (seen[repo]) {
+            return false;
+        }
+        seen[repo] = true;
+        return repo.indexOf("*") >= 0 || allRepos[repo] != null;
+    });
+}
+
 export function SelectedValues(options) {
     var values = [];
     for (var i = 0; i < options.length; i++) {
