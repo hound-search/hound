@@ -18,7 +18,7 @@ ASSETS := internal/ui/dist_v1/.build \
 
 ALL: bin/hound bin/houndd
 
-.PHONY: all ui proto dev test lint clean validate always-build
+.PHONY: all ui proto dev test lint fmt clean validate always-build
 
 ui: $(ASSETS)
 
@@ -34,7 +34,7 @@ $(FE_PROTOS): hound.proto buf.yaml ui/buf.gen.yaml go.mod go.sum ui/node_modules
 	touch $@
 
 # Use a stamp to track when npm install completed.
-node_modules/build:
+node_modules/build: package.json package-lock.json
 	npm install
 	date -u >> $@
 
@@ -67,6 +67,11 @@ test: $(BE_PROTOS) $(ASSETS)
 lint: $(BE_PROTOS) $(ASSETS)
 	go tool golangci-lint run ./...
 	cd ui && npm run lint
+
+fmt: node_modules/build
+	./node_modules/.bin/prettier --write \
+		'ui/**/*.{js,jsx,ts,tsx,css,scss,html,json}' \
+		'internal/ui/assets/**/*.{js,jsx,css}'
 
 validate: test lint
 
