@@ -70,6 +70,15 @@ type WorkDir struct {
 	Driver
 }
 
+// CacheVersion identifies an incompatible on-disk layout. Drivers without a
+// version continue using the original URL-only cache path.
+func (w *WorkDir) CacheVersion() string {
+	if d, ok := w.Driver.(interface{ CacheVersion() string }); ok {
+		return d.CacheVersion()
+	}
+	return ""
+}
+
 // Create a new WorkDir from the name and configuration data.
 func New(name string, cfg []byte) (*WorkDir, error) {
 	f := drivers[name].factory

@@ -49,7 +49,7 @@ func TestBuildUpdatesProgress(t *testing.T) {
 		},
 	}
 
-	brokenCache := filepath.Join(dbpath, vcsDirFor(cfg.Repos["broken"]))
+	brokenCache := filepath.Join(dbpath, vcsDirFor(cfg.Repos["broken"], ""))
 	unusedCache := filepath.Join(dbpath, "vcs-"+hashFor("removed"))
 	unusedLink := filepath.Join(dbpath, "vcs-"+hashFor("removed local"))
 	unrelated := filepath.Join(dbpath, "vcs-not-a-cache")
@@ -91,7 +91,7 @@ func TestBuildUpdatesProgress(t *testing.T) {
 			t.Errorf("expected %s to be reaped, got %v", path, err)
 		}
 	}
-	for _, path := range []string{brokenCache, unrelated, target, filepath.Join(dbpath, vcsDirFor(cfg.Repos["one"]))} {
+	for _, path := range []string{brokenCache, unrelated, target, filepath.Join(dbpath, vcsDirFor(cfg.Repos["one"], ""))} {
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("expected %s to be retained: %v", path, err)
 		}
