@@ -88,7 +88,9 @@ describe("ConfigProvider", () => {
         const { getConfig, wrapper } = setup();
         const error = new ConnectError("Unavailable", Code.Unavailable);
         const retry = deferred();
-        getConfig.mockRejectedValueOnce(error).mockReturnValueOnce(retry.promise);
+        getConfig
+            .mockRejectedValueOnce(error)
+            .mockReturnValueOnce(retry.promise);
         const { result } = renderHook(useConfig, { wrapper });
         await waitFor(() => expect(result.current.error).toBe(error));
         expect(result.current.isLoading).toBe(false);
@@ -172,13 +174,15 @@ describe("ConfigProvider", () => {
         const replacement = deferred();
         const firstClient = {
             ...createClient(),
-            getConfig: vi.fn<Client["getConfig"]>()
+            getConfig: vi
+                .fn<Client["getConfig"]>()
                 .mockResolvedValueOnce(config)
                 .mockReturnValueOnce(refetch.promise),
         };
         const secondClient = {
             ...createClient(),
-            getConfig: vi.fn<Client["getConfig"]>()
+            getConfig: vi
+                .fn<Client["getConfig"]>()
                 .mockReturnValue(replacement.promise),
         };
         let client = firstClient;
@@ -195,7 +199,9 @@ describe("ConfigProvider", () => {
         rerender();
         expect(result.current.config).toBeUndefined();
         expect(result.current.isLoading).toBe(true);
-        expect(secondClient.getConfig.mock.calls[0][1]?.signal?.aborted).toBe(true);
+        expect(secondClient.getConfig.mock.calls[0][1]?.signal?.aborted).toBe(
+            true
+        );
         await act(async () => replacement.resolve(config));
         expect(result.current.config).toBeUndefined();
         const fresh = create(GetConfigResponseSchema, { title: "Fresh" });

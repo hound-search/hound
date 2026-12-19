@@ -1,7 +1,14 @@
-import { EscapeRegExp, ReposFromParam, SelectedValues, ToJSRegExp, UrlParts, UrlToRepo } from "./common";
+import {
+    EscapeRegExp,
+    ReposFromParam,
+    SelectedValues,
+    ToJSRegExp,
+    UrlParts,
+    UrlToRepo,
+} from "./common";
 import { Signal } from "./signal";
-import reqwest from 'reqwest';
-import { merge } from 'merge-anything';
+import reqwest from "reqwest";
+import { merge } from "merge-anything";
 
 var css = function (el, n, v) {
     el.style.setProperty(n, v, "");
@@ -255,8 +262,8 @@ var Model = {
             return repo;
         }
 
-        if (info['display-name']) {
-          return info['display-name'];
+        if (info["display-name"]) {
+            return info["display-name"];
         }
 
         var url = info.url,

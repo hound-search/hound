@@ -170,9 +170,7 @@ describe("useRepoUpdate", () => {
         const second = setup();
         let client = first.client;
         const wrapper = ({ children }: { children: ReactNode }) => (
-            <ClientProvider client={client}>
-                {children}
-            </ClientProvider>
+            <ClientProvider client={client}>{children}</ClientProvider>
         );
         const stale = deferred();
         const fresh = deferred();
@@ -213,9 +211,7 @@ describe("useRepoUpdate", () => {
         const second = setup();
         let client = first.client;
         const wrapper = ({ children }: { children: ReactNode }) => (
-            <ClientProvider client={client}>
-                {children}
-            </ClientProvider>
+            <ClientProvider client={client}>{children}</ClientProvider>
         );
         first.update.mockResolvedValue(response);
         const { result, rerender } = renderHook(useRepoUpdate, { wrapper });
