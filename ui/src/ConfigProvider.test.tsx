@@ -87,13 +87,17 @@ describe("ConfigProvider", () => {
     it("exposes RPC errors and retries through refresh", async () => {
         const { getConfig, wrapper } = setup();
         const error = new ConnectError("Unavailable", Code.Unavailable);
-        getConfig.mockRejectedValueOnce(error).mockResolvedValueOnce(config);
+        const retry = deferred();
+        getConfig.mockRejectedValueOnce(error).mockReturnValueOnce(retry.promise);
         const { result } = renderHook(useConfig, { wrapper });
         await waitFor(() => expect(result.current.error).toBe(error));
         expect(result.current.isLoading).toBe(false);
         act(() => result.current.refresh());
-        await waitFor(() => expect(result.current.config).toBe(config));
+        expect(result.current.isLoading).toBe(true);
         expect(result.current.error).toBeUndefined();
+        await act(async () => retry.resolve(config));
+        expect(result.current.config).toBe(config);
+        expect(result.current.isLoading).toBe(false);
     });
 
     it("retains successful config during refresh and on refresh failure", async () => {
@@ -161,6 +165,42 @@ describe("ConfigProvider", () => {
         await act(async () => second.resolve(replacement));
         expect(result.current.config).toBe(replacement);
         expect(document.title).toBe(replacement.title);
+    });
+
+    it("does not restore old config when switching back to a previous client", async () => {
+        const refetch = deferred();
+        const replacement = deferred();
+        const firstClient = {
+            ...createClient(),
+            getConfig: vi.fn<Client["getConfig"]>()
+                .mockResolvedValueOnce(config)
+                .mockReturnValueOnce(refetch.promise),
+        };
+        const secondClient = {
+            ...createClient(),
+            getConfig: vi.fn<Client["getConfig"]>()
+                .mockReturnValue(replacement.promise),
+        };
+        let client = firstClient;
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <ClientProvider client={client}>
+                <ConfigProvider>{children}</ConfigProvider>
+            </ClientProvider>
+        );
+        const { result, rerender } = renderHook(useConfig, { wrapper });
+        await waitFor(() => expect(result.current.config).toBe(config));
+        client = secondClient;
+        rerender();
+        client = firstClient;
+        rerender();
+        expect(result.current.config).toBeUndefined();
+        expect(result.current.isLoading).toBe(true);
+        expect(secondClient.getConfig.mock.calls[0][1]?.signal?.aborted).toBe(true);
+        await act(async () => replacement.resolve(config));
+        expect(result.current.config).toBeUndefined();
+        const fresh = create(GetConfigResponseSchema, { title: "Fresh" });
+        await act(async () => refetch.resolve(fresh));
+        expect(result.current.config).toBe(fresh);
     });
 
     it("loads successfully under StrictMode effect replay", async () => {

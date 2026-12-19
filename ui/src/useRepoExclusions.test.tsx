@@ -159,13 +159,15 @@ describe("useRepoExclusions", () => {
         expect(result.current.error).toBeUndefined();
     });
 
-    it("clears previous data on repository changes and disables pending requests", async () => {
+    it("clears previous data on repository changes, including when reselecting after disabling", async () => {
         const { getExclusions, wrapper } = setup();
         const initial = deferred();
         const pending = deferred();
+        const reselected = deferred();
         getExclusions
             .mockReturnValueOnce(initial.promise)
-            .mockReturnValueOnce(pending.promise);
+            .mockReturnValueOnce(pending.promise)
+            .mockReturnValueOnce(reselected.promise);
         const { result, rerender } = renderHook(
             ({ repo }) => useRepoExclusions(repo),
             {
@@ -181,8 +183,16 @@ describe("useRepoExclusions", () => {
         rerender({ repo: "" });
         expect(result.current.isLoading).toBe(false);
         expect(getExclusions.mock.calls[1][1]?.signal?.aborted).toBe(true);
+        expect(getExclusions).toHaveBeenCalledTimes(2);
+        rerender({ repo: "a" });
+        expect(getExclusions.mock.calls[2][0]).toEqual({ repo: "a" });
+        expect(result.current.isLoading).toBe(true);
+        expect(result.current.exclusions).toEqual([]);
         await act(async () => pending.resolve(response));
         expect(result.current.exclusions).toEqual([]);
+        await act(async () => reselected.resolve(response));
+        expect(result.current.isLoading).toBe(false);
+        expect(result.current.exclusions).toBe(response.exclusions);
     });
 
     it("discards data and reloads when the RPC client changes", async () => {

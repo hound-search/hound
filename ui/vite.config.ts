@@ -5,6 +5,8 @@ export default defineConfig({
     plugins: [react()],
     test: {
         environment: "jsdom",
+        // Reuse jsdom setup per worker while keeping test files isolated.
+        pool: "vmThreads",
     },
     build: {
         outDir: "../internal/ui/dist_v2",
