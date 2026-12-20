@@ -125,7 +125,7 @@ Agree these exports before parallel implementation; use generated message types 
 | `SearchStats` | Client/server timing, file counts, exclusions navigation. |
 | `SearchResults` | Idle/loading/error/no-results/canceled handling and repository groups. |
 | `ResultsToolbar` | Expand/collapse all actions. |
-| `RepositoryResults` | Repository heading/display name, bulk file toggle, files, page control. |
+| `RepositoryResults` — complete | Repository heading/display name, bulk file toggle, files, page control. |
 | `FileResult` | Independent disclosure button, separate source link, generated badge, context blocks. |
 | `MatchBlock` | One coalesced group of context lines. |
 | `CodeLine` | Line-number source link, preserved text spacing, highlight segments. |
@@ -220,7 +220,7 @@ For sequential implementation, follow the order below. Build the smallest result
 | 3 | `MatchBlock` — complete | See implementation handoff below; coalescing helper and block rendering. |
 | 4 | `FileResult` — complete | See implementation handoff below; controlled disclosure, source link, generated badge, and context blocks. |
 | 5 | `LoadMoreResults` — complete | See implementation handoff below; counts, pending state, and local retry. |
-| 6 | `RepositoryResults` | `FileResult`, `LoadMoreResults`, and display-name helper. |
+| 6 | `RepositoryResults` — complete | See implementation handoff below; controlled bulk toggle, file list, and pagination. |
 | 7 | `ResultsToolbar` | Expand/collapse callbacks. |
 | 8 | `LoadingState`, `ErrorMessage`, `EmptyState` | Build each individually as needed by the results and pages. |
 | 9 | `SearchResults` | Repository groups, toolbar, status components, result ordering, and expansion reducer. |
@@ -245,7 +245,7 @@ For every step:
 
 Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
 
-Next implement `RepositoryResults`. Reuse `FileResult` and `LoadMoreResults`, and keep expansion and RPC ownership in their respective ancestors.
+Next implement `ResultsToolbar` with expand/collapse callbacks; keep expansion ownership in the results tree.
 
 ## Implementation status and handoff
 
@@ -350,11 +350,28 @@ Integration contract:
 
 Verification completed: repository-root `make` passed; `npm test --prefix ui` passed (13 files, 73 tests); `npm run lint --prefix ui` exited successfully with two warnings in unchanged `useRepoExclusions.ts` and `ConfigProvider.tsx`. Browser checks, the Go test suite, and application integration were not run for this isolated component.
 
-### Next: RepositoryResults (step 6)
+### Completed: RepositoryResults (step 6)
 
-Implement `ui/src/features/search/components/RepositoryResults.tsx` with a colocated CSS Module and test. Compose the repository heading (use the shared display-name fallback from package B), a bulk file-body toggle, one `FileResult` per file keyed by filename, and the `LoadMoreResults` footer. Pass indexed revision, repository metadata, and the submitted highlight pattern through to each file. Use controlled expansion state and callbacks so the later results-tree owner can implement repository/global choices; the bulk action leaves file headers visible. Test with typed fixtures and stub callbacks, including rerendering on append and retaining files during pending and page errors. Document the component's exact props for `SearchResults`.
+Changed/added files:
 
-Display-name fallback, result ordering/formatters, the remaining components, expansion ownership, and application integration remain unimplemented. Packages B/C must reuse the completed result interfaces rather than replace them without coordinating consumers.
+- `ui/src/features/search/components/RepositoryResults.tsx`: named exports `RepositoryResults` and `RepositoryResultsProps = { result: RepoSearchResult; repo?: Repo | null; pattern: RegExp | null; isFileExpanded: (file: FileMatch) => boolean; onToggleFile: (filename: string) => void; onSetAllExpanded: (expanded: boolean) => void; pagination?: RepoPagination; onLoadMore: () => void }`.
+- `ui/src/features/search/components/RepositoryResults.module.css`: wrapping repository header, visible bulk-button focus, and width-constrained file list.
+- Colocated `RepositoryResults.test.tsx`: heading fallbacks, indexed source links and submitted highlights, controlled individual and bulk actions, generated files, pending/retry, count updates, and stable file rows on append.
+- `ui/src/shared/repositoryLinks.ts` and `repositoryLinks.test.ts`: shared `repositoryDisplayName(name: string, repo?: Repo | null): string` prefers the configured label, then derives the final owner/repository segments from the remote, then falls back to the identifier.
+- `ui/src/useRepos.ts`, `ui/src/ConfigProvider.test.tsx`, and `ui/README.md`: reuse and document the shared fallback without changing the hook's API.
+- `ui/plan.md`: completion status and next-component handoff.
+
+Integration contract:
+
+- In `SearchResults`, key `RepositoryResults` by `result.repo` and pass `getRepo(result.repo)`, the compiled submitted pattern, and `state.pagination.get(result.repo)`. Bind `onLoadMore` to `loadMore(result.repo)` for both initial page requests and retries. The repository component forwards the indexed revision and keys each file by filename.
+- Bind `isFileExpanded`, `onToggleFile`, and `onSetAllExpanded` to the repository in the results-tree expansion owner. `isFileExpanded` must resolve both explicit choices and generated/non-generated defaults for each file. The repository action requests collapse when any file is expanded (including mixed states) and expand when none are expanded. It never hides the list or owns state; the ancestor is responsible for persisting bulk choices for future pages and resetting on a new search.
+- The file list and footer remain mounted through page loads and failures. `LoadMoreResults` owns pending/error presentation and requests no data itself.
+
+Verification completed: repository-root `make`, `npm test --prefix ui` (14 files, 82 tests), and `npm run lint --prefix ui` passed. Browser checks and the Go test suite were not run for this isolated component.
+
+### Next: ResultsToolbar (step 7)
+
+Build the results-wide expand/collapse actions against callbacks. Result ordering/formatters, expansion ownership, remaining components, and application integration are still pending.
 
 ## Verification and completion
 

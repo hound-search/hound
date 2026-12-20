@@ -1,5 +1,33 @@
 import type { Repo } from "../gen/hound_pb";
 
+/** Prefer the configured label, then the last two path segments of the remote. */
+export function repositoryDisplayName(
+    name: string,
+    repo?: Repo | null
+): string {
+    if (repo?.displayName) return repo.displayName;
+    const url = repo?.url.trim();
+    if (!url?.includes("/")) return name;
+
+    let path = url;
+    if (url.includes("://") || url.startsWith("//")) {
+        try {
+            path = new URL(url.startsWith("//") ? `https:${url}` : url)
+                .pathname;
+        } catch {
+            return name;
+        }
+    } else {
+        // SCP-style remotes have no URL scheme (e.g. git@host:owner/repo.git).
+        path = url.replace(/^[^/@]+@[^/:]+:/, "");
+    }
+    const parts = path.split("/").filter(Boolean);
+    const project = parts.pop()?.replace(/\.git$/, "");
+    const owner = parts.pop();
+    if (!project) return name;
+    return owner ? `${owner} / ${project}` : project;
+}
+
 function expand(template: string, values: Record<string, string>): string {
     return template.replace(
         /\{([^{}]+)\}/g,

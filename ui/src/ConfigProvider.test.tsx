@@ -37,7 +37,10 @@ function setup() {
 
 const config = create(GetConfigResponseSchema, {
     title: "Source Search",
-    repos: [{ name: "hound", displayName: "Hound" }, { name: "other" }],
+    repos: [
+        { name: "hound", displayName: "Hound" },
+        { name: "other", url: "https://example.com/org/project.git" },
+    ],
 });
 
 describe("ConfigProvider", () => {
@@ -66,7 +69,9 @@ describe("ConfigProvider", () => {
         expect(result.current.repos.getRepo("hound")).toBe(config.repos[0]);
         expect(result.current.repos.getRepo("missing")).toBeUndefined();
         expect(result.current.repos.getDisplayName("hound")).toBe("Hound");
-        expect(result.current.repos.getDisplayName("other")).toBe("other");
+        expect(result.current.repos.getDisplayName("other")).toBe(
+            "org / project"
+        );
         expect(result.current.repos.getDisplayName("missing")).toBe("missing");
         expect(document.title).toBe(config.title);
         unmount();
