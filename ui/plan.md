@@ -108,7 +108,7 @@ Agree these exports before parallel implementation; use generated message types 
 - `toSearchOptions(draft): SearchOptions`: map to generated RPC field names; pagination/statistics remain store defaults.
 - `CodeLineData = { number: number; content: string; isMatch: boolean }`; `coalesceMatches(matches: readonly LineMatch[]): CodeLineData[][]` merges overlapping context and preserves matching-line flags.
 - `HighlightSegment = { text: string; isMatch: boolean }`; compile the submitted query with literal/ignore-case behavior and segment matching lines. Preserve leading Go inline flags supported by legacy conversion; unsupported JavaScript patterns render plain text. Zero-length matches must terminate safely. Never use `dangerouslySetInnerHTML`.
-- Repository helpers accept generated `Repo` plus filename, optional line, and revision. Preserve custom `baseUrl`/anchor template variables, SSH URL normalization, `.git` stripping, and GitHub wiki transformations. Missing metadata should render usable text rather than crashing or inventing links. Preserve legacy display-name fallback (configured name, derived owner/repository, repository identifier); current `useRepos().getDisplayName` only falls back to identifier, so reconcile centrally.
+- Repository helpers accept generated `Repo` plus filename, optional line, and revision. Preserve custom `baseUrl`/anchor template variables, SSH URL normalization, `.git` stripping, and GitHub wiki transformations. Missing metadata should render usable text rather than crashing or inventing links. Use the shared `repositoryDisplayName` fallback (configured name, derived owner/repository, repository identifier), also used by `useRepos().getDisplayName`.
 - Formatting helpers handle protobuf `Duration` and bigint counts without lossy bitwise conversion. Server time converts seconds/nanoseconds to milliseconds; client time uses `elapsedMs` from the store.
 - `SearchForm` accepts initial/restored draft and `onSubmit(draft)`; a URL restoration replaces the draft, ordinary result updates do not.
 - Results components receive generated result objects, submitted request, repository metadata, expansion controls, and per-repository pagination state/actions. Presentational children do not call RPC directly.
@@ -124,7 +124,7 @@ Agree these exports before parallel implementation; use generated message types 
 | `RepositorySelect` | Controlled multi-selection using repository identifiers; native select initially. |
 | `SearchStats` | Client/server timing, file counts, exclusions navigation. |
 | `SearchResults` | Idle/loading/error/no-results/canceled handling and repository groups. |
-| `ResultsToolbar` | Expand/collapse all actions. |
+| `ResultsToolbar` — complete | Expand/collapse all actions. |
 | `RepositoryResults` — complete | Repository heading/display name, bulk file toggle, files, page control. |
 | `FileResult` | Independent disclosure button, separate source link, generated badge, context blocks. |
 | `MatchBlock` | One coalesced group of context lines. |
@@ -221,7 +221,7 @@ For sequential implementation, follow the order below. Build the smallest result
 | 4 | `FileResult` — complete | See implementation handoff below; controlled disclosure, source link, generated badge, and context blocks. |
 | 5 | `LoadMoreResults` — complete | See implementation handoff below; counts, pending state, and local retry. |
 | 6 | `RepositoryResults` — complete | See implementation handoff below; controlled bulk toggle, file list, and pagination. |
-| 7 | `ResultsToolbar` | Expand/collapse callbacks. |
+| 7 | `ResultsToolbar` — complete | See implementation handoff below; results-wide expand/collapse callbacks. |
 | 8 | `LoadingState`, `ErrorMessage`, `EmptyState` | Build each individually as needed by the results and pages. |
 | 9 | `SearchResults` | Repository groups, toolbar, status components, result ordering, and expansion reducer. |
 | 10 | `SearchStats` | Duration and count formatters. |
@@ -245,7 +245,7 @@ For every step:
 
 Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
 
-Next implement `ResultsToolbar` with expand/collapse callbacks; keep expansion ownership in the results tree.
+Next implement the shared status primitives (step 8), starting with `LoadingState`.
 
 ## Implementation status and handoff
 
@@ -369,9 +369,25 @@ Integration contract:
 
 Verification completed: repository-root `make`, `npm test --prefix ui` (14 files, 82 tests), and `npm run lint --prefix ui` passed. Browser checks and the Go test suite were not run for this isolated component.
 
-### Next: ResultsToolbar (step 7)
+### Completed: ResultsToolbar (step 7)
 
-Build the results-wide expand/collapse actions against callbacks. Result ordering/formatters, expansion ownership, remaining components, and application integration are still pending.
+Changed/added files:
+
+- `ui/src/features/search/components/ResultsToolbar.tsx`: named exports `ResultsToolbar` and `ResultsToolbarProps = { onExpandAll: () => void; onCollapseAll: () => void }`.
+- `ui/src/features/search/components/ResultsToolbar.module.css`: wrapping controls and visible keyboard focus.
+- Colocated `ResultsToolbar.test.tsx`: accessible button names, independent callbacks, and no enclosing form submission.
+- `ui/plan.md`: completion status and next-component handoff.
+
+Integration contract:
+
+- In `SearchResults`, render one toolbar above the repository groups when there are loaded files to control. Bind the callbacks to the results-tree global expansion actions. The toolbar uses two native buttons in a named group, with normal Tab navigation; it owns no expansion state and does not call RPCs.
+- The callbacks expand/collapse file bodies only, leaving repository and file headings visible. Keep both actions available when the toolbar is shown: even if all loaded files already match the requested state, the explicit choice still applies to newly appended files. The results-tree owner must persist that choice and reset it on a new submitted search.
+
+Verification completed: repository-root `make`, `npm test --prefix ui` (15 files, 83 tests), and `npm run lint --prefix ui` passed. Browser checks, the Go test suite, and application integration were not run for this isolated component.
+
+### Next: LoadingState, ErrorMessage, and EmptyState (step 8)
+
+Build the shared status primitives individually in `ui/src/shared/components/`, starting with `LoadingState`. Use caller-provided messages, live status semantics for loading, and alert semantics for errors. Keep request handling and status selection in the consuming pages or results tree; use an optional caller-supplied retry action where relevant. Verify each primitive in isolation before composing them in `SearchResults` (step 9). Result ordering/formatters, expansion ownership, and application integration remain pending.
 
 ## Verification and completion
 
