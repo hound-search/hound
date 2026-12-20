@@ -1,0 +1,36 @@
+.error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    color: #a32121;
+}
+
+.message {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.action {
+    min-height: 2rem;
+    padding: 0.25rem 0.625rem;
+    border: 1px solid currentColor;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.action:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+@media (prefers-color-scheme: dark) {
+    .error {
+        color: #ffaaaa;
+    }
+}
