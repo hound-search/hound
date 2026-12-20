@@ -98,6 +98,14 @@ func (g *LocalDriver) Clone(dir, url string) (string, error) {
 	return g.Pull(dir)
 }
 
+func (g *LocalDriver) CacheVersion() string {
+	return ""
+}
+
+func (g *LocalDriver) Walk(dir, _ string) Walk {
+	return WalkFiles(dir)
+}
+
 func (g *LocalDriver) SpecialFiles() []string {
 	return g.IgnoredFiles
 }

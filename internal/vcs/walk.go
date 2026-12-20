@@ -22,17 +22,6 @@ type File struct {
 // A visitor may return fs.SkipDir to skip a directory and its children.
 type Walk func(visit func(File) error) error
 
-type revisionWalker interface {
-	Walk(dir, rev string) Walk
-}
-
-func (w *WorkDir) Walk(dir, rev string) Walk {
-	if walker, ok := w.Driver.(revisionWalker); ok {
-		return walker.Walk(dir, rev)
-	}
-	return WalkFiles(dir)
-}
-
 // WalkFiles walks a checkout or a local source directory. Only the root may
 // be followed if it is a symlink, as used by the local driver.
 func WalkFiles(dir string) Walk {

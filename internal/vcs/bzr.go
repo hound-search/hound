@@ -72,6 +72,14 @@ func (g *BzrDriver) Clone(dir, url string) (string, error) {
 	return g.HeadRev(dir)
 }
 
+func (g *BzrDriver) CacheVersion() string {
+	return ""
+}
+
+func (g *BzrDriver) Walk(dir, _ string) Walk {
+	return WalkFiles(dir)
+}
+
 func (g *BzrDriver) SpecialFiles() []string {
 	return []string{
 		".bzr",

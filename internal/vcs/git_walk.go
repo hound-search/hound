@@ -170,8 +170,9 @@ func (b *gitBatch) open(oid string) (io.ReadCloser, error) {
 		return nil, poop.Newf("invalid git blob size: %q", fields[2])
 	}
 	return &gitBlob{
-		LimitedReader: io.LimitedReader{R: b.stdout, N: size},
-		batch:         b,
+		R:     b.stdout,
+		N:     size,
+		batch: b,
 	}, nil
 }
 
