@@ -39,8 +39,8 @@ func TestExampleConfigsAreValid(t *testing.T) {
 	// Ensure that global VCS config vals are merged
 	repo := cfg.Repos["SomeGitRepo"]
 	vcsConfigBytes := repo.VcsConfig()
-	var vcsConfigVals map[string]interface{}
-	json.Unmarshal(vcsConfigBytes, &vcsConfigVals) //nolint
+	var vcsConfigVals map[string]any
+	_ = json.Unmarshal(vcsConfigBytes, &vcsConfigVals)
 	if detectRef, ok := vcsConfigVals["detect-ref"]; !ok || !detectRef.(bool) {
 		t.Error("global detectRef vcs config setting not set for repo")
 	}
@@ -51,9 +51,8 @@ func TestExampleConfigsAreValid(t *testing.T) {
 
 	repo = cfg.Repos["GitRepoWithDetectRefDisabled"]
 	vcsConfigBytes = repo.VcsConfig()
-	json.Unmarshal(vcsConfigBytes, &vcsConfigVals) //nolint
+	_ = json.Unmarshal(vcsConfigBytes, &vcsConfigVals)
 	if detectRef, ok := vcsConfigVals["detect-ref"]; !ok || detectRef.(bool) {
 		t.Error("global detectRef vcs config setting not overriden by repo-level setting")
 	}
-
 }

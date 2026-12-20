@@ -275,7 +275,7 @@ func (n *Index) SearchContext(ctx context.Context, pat string, opt *SearchOption
 		}
 
 		filesOpened++
-		if err := g.grep2File(filepath.Join(n.Ref.dir, "raw", name), re, int(opt.LinesOfContext),
+		if err := g.grepFile(filepath.Join(n.Ref.dir, "raw", name), re, int(opt.LinesOfContext),
 			func(line []byte, lineno int, before [][]byte, after [][]byte) (bool, error) {
 				if err := ctx.Err(); err != nil {
 					return false, err
@@ -325,7 +325,7 @@ func (n *Index) SearchContext(ctx context.Context, pat string, opt *SearchOption
 		Matches:        results,
 		FilesWithMatch: filesFound,
 		FilesOpened:    filesOpened,
-		Duration:       time.Now().Sub(startedAt), //nolint
+		Duration:       time.Since(startedAt),
 		Revision:       n.Ref.Rev,
 	}, nil
 }

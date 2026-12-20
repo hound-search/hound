@@ -133,7 +133,7 @@ func runRoot(cmd *cobra.Command, flags *rootFlags) error {
 	handleShutdown(shutdownCh, idx)
 
 	host := flags.Addr
-	if strings.HasPrefix(host, ":") { //nolint
+	if strings.HasPrefix(host, ":") {
 		host = "localhost" + host
 	}
 
@@ -184,7 +184,7 @@ func makeSearchers(cfg *config.Config, builder *searcher.Builder) (map[string]*s
 	if len(errs) > 0 {
 		// NOTE: This mutates the original config so the repos
 		// are not even seen by other code paths.
-		for name, _ := range errs { //nolint
+		for name := range errs {
 			delete(cfg.Repos, name)
 		}
 

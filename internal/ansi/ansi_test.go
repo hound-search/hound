@@ -11,10 +11,6 @@ var (
 	printTests = false
 )
 
-func makeReal(s string) string { //nolint
-	return strings.ReplaceAll(s, "~", "\x1b")
-}
-
 func makeFake(s string) string {
 	return strings.ReplaceAll(s, "\x1b", "~")
 }
