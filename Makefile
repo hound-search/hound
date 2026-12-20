@@ -75,8 +75,8 @@ fmt: fmt-go node_modules/build
 
 fmt-go:
 	module=$$(go list -m) && \
-	find . \( -name .git -o -name node_modules -o -name vendor \) -prune -o \
-		-type f -name '*.go' $(foreach file,$(BE_PROTOS),! -path './$(file)') \
+	find cmd internal \( -name .git -o -name node_modules -o -name vendor \) -prune -o \
+		-type f -name '*.go' \
 		-exec go tool goimports -local "$$module/" -w {} +
 
 validate: test lint

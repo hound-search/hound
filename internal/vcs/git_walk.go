@@ -63,7 +63,9 @@ func gitTree(dir, rev string) ([]gitEntry, error) {
 	}
 	// Use native path order for the index's filename table. Directory keys end
 	// with a separator so each directory stays immediately before its subtree.
-	sort.Slice(entries, func(i, j int) bool { return entries[i].key < entries[j].key })
+	sort.Slice(entries, func(i, j int) bool {
+		return entries[i].key < entries[j].key
+	})
 	return entries, nil
 }
 
@@ -73,6 +75,7 @@ func (g *GitDriver) Walk(dir, rev string) Walk {
 		if err != nil {
 			return poop.Chain(err)
 		}
+
 		batch, err := startGitBatch(dir)
 		if err != nil {
 			return poop.Chain(err)
@@ -91,7 +94,9 @@ func (g *GitDriver) Walk(dir, rev string) Walk {
 			skip = ""
 			file := File{Path: entry.path, Mode: entry.mode}
 			if file.Mode.IsRegular() {
-				file.Open = func() (io.ReadCloser, error) { return batch.open(entry.oid) }
+				file.Open = func() (io.ReadCloser, error) {
+					return batch.open(entry.oid)
+				}
 			}
 			if err := visit(file); err == fs.SkipDir && file.Mode.IsDir() {
 				skip = entry.key
@@ -115,21 +120,29 @@ type gitBatch struct {
 
 func startGitBatch(dir string) (*gitBatch, error) {
 	cmd := gitCommand(dir, "cat-file", "--batch")
+
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, poop.Chain(err)
 	}
+
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		_ = stdin.Close()
 		return nil, poop.Chain(err)
 	}
+
 	if err := cmd.Start(); err != nil {
 		_ = stdin.Close()
 		_ = stdout.Close()
 		return nil, poop.Chain(err)
 	}
-	return &gitBatch{cmd: cmd, stdin: stdin, stdout: bufio.NewReader(stdout)}, nil
+
+	return &gitBatch{
+		cmd:    cmd,
+		stdin:  stdin,
+		stdout: bufio.NewReader(stdout),
+	}, nil
 }
 
 func (b *gitBatch) finish(abort bool) error {
@@ -156,7 +169,10 @@ func (b *gitBatch) open(oid string) (io.ReadCloser, error) {
 	if err != nil || size < 0 {
 		return nil, poop.Newf("invalid git blob size: %q", fields[2])
 	}
-	return &gitBlob{LimitedReader: io.LimitedReader{R: b.stdout, N: size}, batch: b}, nil
+	return &gitBlob{
+		LimitedReader: io.LimitedReader{R: b.stdout, N: size},
+		batch:         b,
+	}, nil
 }
 
 type gitBlob struct {
@@ -167,19 +183,26 @@ type gitBlob struct {
 func (r *gitBlob) Close() (err error) {
 	// A visitor may stop early (binary or oversized files). Consume the rest
 	// and the separator so the next request starts at a response boundary.
-	defer func() { r.batch.err = err }()
+	defer func() {
+		r.batch.err = err
+	}()
+
 	if _, err := io.Copy(io.Discard, &r.LimitedReader); err != nil {
 		return poop.Chain(err)
 	}
+
 	if r.N != 0 {
 		return poop.New("truncated git blob")
 	}
+
 	ch, err := r.batch.stdout.ReadByte()
 	if err != nil {
 		return poop.Chain(err)
 	}
+
 	if ch != '\n' {
 		return poop.New("missing git blob separator")
 	}
+
 	return nil
 }

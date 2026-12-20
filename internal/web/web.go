@@ -13,9 +13,9 @@ import (
 	"github.com/hound-search/hound/houndconnect"
 	"github.com/hound-search/hound/internal/api"
 	"github.com/hound-search/hound/internal/config"
+	"github.com/hound-search/hound/internal/mcpserver"
 	"github.com/hound-search/hound/internal/searcher"
 	"github.com/hound-search/hound/internal/ui"
-	"github.com/hound-search/hound/mcpserver"
 )
 
 // StatusPath is where indexing progress is reported as JSON. Unlike
