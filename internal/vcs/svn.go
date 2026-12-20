@@ -95,6 +95,14 @@ func (g *SVNDriver) Clone(dir, url string) (string, error) {
 	return g.HeadRev(dir)
 }
 
+func (g *SVNDriver) CacheVersion() string {
+	return ""
+}
+
+func (g *SVNDriver) Walk(dir, _ string) Walk {
+	return WalkFiles(dir)
+}
+
 func (g *SVNDriver) SpecialFiles() []string {
 	return []string{
 		".svn",

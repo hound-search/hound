@@ -73,6 +73,14 @@ func (g *MercurialDriver) Clone(dir, url string) (string, error) {
 	return g.HeadRev(dir)
 }
 
+func (g *MercurialDriver) CacheVersion() string {
+	return ""
+}
+
+func (g *MercurialDriver) Walk(dir, _ string) Walk {
+	return WalkFiles(dir)
+}
+
 func (g *MercurialDriver) SpecialFiles() []string {
 	return []string{
 		".hg",
