@@ -1,0 +1,21 @@
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.action {
+    min-height: 2rem;
+    padding: 0.25rem 0.625rem;
+    border: 1px solid currentColor;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.action:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
