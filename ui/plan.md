@@ -121,7 +121,7 @@ Agree these exports before parallel implementation; use generated message types 
 | `SearchPage` | Connect URL lifecycle, form submission, search hooks, and results. |
 | `SearchForm` | Query draft, native form submission, search button, initial focus. |
 | `AdvancedSearchFields` | Disclosure, include/exclude path fields, ignore case, literal mode. |
-| `RepositorySelect` | Controlled multi-selection using repository identifiers; native select initially. |
+| `RepositorySelect` — complete | Labeled native multi-select with controlled repository identifiers and a clear action. |
 | `SearchStats` — complete | Client/server timing, file counts, exclusions navigation. |
 | `SearchResults` — complete | Idle/loading/error/no-results/canceled handling and repository groups. |
 | `ResultsToolbar` — complete | Expand/collapse all actions. |
@@ -226,7 +226,7 @@ For sequential implementation, follow the order below. Build the smallest result
 | 8 | `LoadingState`, `ErrorMessage`, `EmptyState` — complete | See implementation handoff below; shared status primitives. |
 | 9 | `SearchResults` — complete | See implementation handoff below; status handling, repository ordering, and expansion reducer. |
 | 10 | `SearchStats` — complete | See implementation handoff below; client/server timing, files opened, exclusions link, and shared formatters. |
-| 11 | `RepositorySelect` | Repository metadata and controlled multiple selection. |
+| 11 | `RepositorySelect` — complete | See implementation handoff below; repository metadata and controlled multiple selection. |
 | 12 | `AdvancedSearchFields` | `RepositorySelect`; advanced disclosure and search options. |
 | 13 | `SearchForm` | Advanced fields and search-draft normalization. |
 | 14 | `SearchPage` | Form, results, statistics, URL hook/codec, and existing search store. |
@@ -246,7 +246,7 @@ For every step:
 
 Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
 
-Next implement `RepositorySelect` (step 11), the controlled multi-repository input.
+Next implement `AdvancedSearchFields` (step 12), the advanced disclosure and controlled search options.
 
 ## Implementation status and handoff
 
@@ -438,9 +438,26 @@ Integration contract:
 
 Verification completed: repository-root `make`, `npm test --prefix ui` (23 files, 101 tests), and `npm run lint --prefix ui` passed. Browser checks, the Go test suite, and application integration were not run for this isolated component.
 
-### Next: RepositorySelect (step 11)
+### Completed: RepositorySelect (step 11)
 
-Implement a labeled, controlled native multi-select with a CSS Module and fixture tests. Use repository identifiers as values and the shared display-name fallback for labels. An empty selection means all repositories. Report the selected identifiers to the parent without owning the draft, reading the URL, or running searches; normalization of restored or submitted selections belongs to the form/URL layer. Test selection, clearing, and controlled updates with typed repository fixtures. Document the props for `AdvancedSearchFields` (step 12).
+Changed/added files:
+
+- `ui/src/features/search/components/RepositorySelect.tsx`: named exports `RepositorySelect` and `RepositorySelectProps = { repos: readonly Repo[]; value: readonly string[]; onChange: (value: string[]) => void }`. Renders a labeled native multi-select with a hint that no selection searches all repositories. Options keep configuration order, use repository identifiers as values, and use the shared display-name fallback as labels.
+- `ui/src/features/search/components/RepositorySelect.module.css`: width-constrained field, normal wrapping for the hint and clear action, and visible focus styling without replacing native select behavior.
+- Colocated `RepositorySelect.test.tsx`: label/hint association, label fallbacks, selection by identifier, all-selected and no-selection payloads, controlled updates, clear-button focus and non-submission, and late repository configuration.
+- `ui/plan.md`: completion status and next-component handoff.
+
+Integration contract:
+
+- In `AdvancedSearchFields`, pass repositories supplied by the page and bind `value` to `draft.repos`. Use `onChange` to update that draft field only. The component never fetches configuration, submits a search, or changes URL/history. Do not remap display labels to identifiers or intercept the native select's keyboard events.
+- Both ordinary deselection and the explicit **Clear repository selection** button emit `[]`; the button returns focus to the select. Selecting every option emits every identifier in option order. The form/URL layer still owns normalization, including all-selected-to-`[]` and filtering invalid identifiers after config is known.
+- When `repos` is empty the control is disabled and emits no changes on render. On config arrival it displays any matching identifiers still supplied by its parent. The parent owns empty-config/loading/error states and must retain restored draft values until it can normalize them. No app wiring changed.
+
+Verification completed: repository-root `make`, `npm test --prefix ui` (24 files, 105 tests), and `npm run lint --prefix ui` passed. Browser checks, the Go test suite, and application integration were not run for this isolated component.
+
+### Next: AdvancedSearchFields (step 12)
+
+Implement the advanced disclosure, labeled include/exclude path regex fields, ignore-case and literal-search checkboxes, and `RepositorySelect` using controlled draft values and callbacks. Ensure restored active options are visible, closing the disclosure preserves draft values, toggling it does not submit the form, and native multi-select keyboard behavior is preserved. Add a CSS Module and fixture tests, then document the `SearchForm` (step 13) integration contract. Leave URL/history and RPCs to their owners.
 
 ## Verification and completion
 
