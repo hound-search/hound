@@ -123,7 +123,7 @@ Agree these exports before parallel implementation; use generated message types 
 | `AdvancedSearchFields` | Disclosure, include/exclude path fields, ignore case, literal mode. |
 | `RepositorySelect` | Controlled multi-selection using repository identifiers; native select initially. |
 | `SearchStats` | Client/server timing, file counts, exclusions navigation. |
-| `SearchResults` | Idle/loading/error/no-results/canceled handling and repository groups. |
+| `SearchResults` — complete | Idle/loading/error/no-results/canceled handling and repository groups. |
 | `ResultsToolbar` — complete | Expand/collapse all actions. |
 | `RepositoryResults` — complete | Repository heading/display name, bulk file toggle, files, page control. |
 | `FileResult` | Independent disclosure button, separate source link, generated badge, context blocks. |
@@ -224,7 +224,7 @@ For sequential implementation, follow the order below. Build the smallest result
 | 6 | `RepositoryResults` — complete | See implementation handoff below; controlled bulk toggle, file list, and pagination. |
 | 7 | `ResultsToolbar` — complete | See implementation handoff below; results-wide expand/collapse callbacks. |
 | 8 | `LoadingState`, `ErrorMessage`, `EmptyState` — complete | See implementation handoff below; shared status primitives. |
-| 9 | `SearchResults` | Repository groups, toolbar, status components, result ordering, and expansion reducer. |
+| 9 | `SearchResults` — complete | See implementation handoff below; status handling, repository ordering, and expansion reducer. |
 | 10 | `SearchStats` | Duration and count formatters. |
 | 11 | `RepositorySelect` | Repository metadata and controlled multiple selection. |
 | 12 | `AdvancedSearchFields` | `RepositorySelect`; advanced disclosure and search options. |
@@ -246,7 +246,7 @@ For every step:
 
 Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
 
-Next implement `SearchResults` (step 9), including stable repository ordering and results-tree expansion ownership.
+Next implement `SearchStats` (step 10), including the shared duration and count formatters.
 
 ## Implementation status and handoff
 
@@ -403,9 +403,28 @@ Integration contract:
 
 Verification completed: repository-root `make`, `npm test --prefix ui` (18 files, 88 tests), and `npm run lint --prefix ui` passed. Browser and assistive-technology checks, the Go test suite, and application integration were not run for these isolated components.
 
-### Next: SearchResults (step 9)
+### Completed: SearchResults (step 9)
 
-Compose the status primitives, `ResultsToolbar`, and `RepositoryResults` against submitted search snapshots and typed fixtures, without wiring the app or sending RPCs from result components. Implement the initial file-count/name ordering and preserve it on page append. Own expansion in the results tree: reset on each new submitted request (even for the same query), retain state across pagination, and apply explicit repository/global choices to newly appended files. Compile highlights from the submitted request. See the preceding handoffs for exact child props and package C for acceptance criteria. `SearchStats`, formatters, and `SearchPage` integration are later steps.
+Changed/added files:
+
+- `ui/src/features/search/components/SearchResults.tsx` and `SearchResults.module.css`: named exports `SearchResults` and `SearchResultsProps`. Props are `state: Pick<SearchState, "status" | "request" | "results" | "error" | "pagination">`, `getRepo(name): Repo | null | undefined`, `onLoadMore(repo): void`, and optional `onRetry(): void`. Composes shared status components, stable repository groups, and the bulk toolbar.
+- `ui/src/features/search/resultOrder.ts`: `initialRepositoryOrder(results: readonly RepoSearchResult[]): string[]` sorts by initial returned file count descending, then repository identifier via `localeCompare`, without mutating the RPC data.
+- `ui/src/features/search/expansion.ts`: exports `ExpansionState`, `ExpansionAction`, `initialExpansion`, `expansionReducer`, and `isFileExpanded(state, repo, file)`. File overrides take precedence over repository choice, global choice, and finally the generated-file default. Repository bulk actions replace that repository's file overrides; global actions replace all overrides.
+- Colocated `SearchResults.test.tsx`, `resultOrder.test.ts`, and `expansion.test.ts`: status/live-region transitions, submitted highlights and revision links, same-query reset, stable ordering and file identity, generated defaults, bulk choices across pages, and per-repository pending/error/retry behavior.
+- `ui/plan.md`: completion status and next-component handoff.
+
+Integration contract:
+
+- In `SearchPage`, pass the `useSearchState()` snapshot directly (in particular, do not clone `state.request`); request identity resets expansion and ordering, even on another submission with the same options. Pages reuse the request object and update only existing repository groups. Pass `getRepo` from `useRepos()` and `onLoadMore={loadMore}` from `useSearchActions()`. SearchResults sends no RPCs and owns neither URL nor form state.
+- The optional `onRetry` is for initial search failures, not pagination. If exposed by the page, retry the submitted options rather than the form draft or a new URL/history entry. The store publishes the failure details; the results component presents them. Page errors stay in their own repository and retry through `onLoadMore(repo)`.
+- Keep `SearchResults` mounted during search state transitions so its live regions can announce progress and outcomes. Results compile one pattern from submitted query/literal/ignore-case options. The toolbar appears only when at least one file is loaded; it changes file bodies, not repository or file headers.
+- Overall statistics, configuration state, production layout, and page navigation are still outside this component. The starter App and search store are unchanged.
+
+Verification completed: repository-root `make`, `npm test --prefix ui` (21 files, 95 tests), and `npm run lint --prefix ui` passed. Browser and assistive-technology checks, the Go test suite, and application integration were not run for this isolated component.
+
+### Next: SearchStats (step 10)
+
+Implement `SearchStats`, its CSS Module and fixture tests, and `ui/src/shared/formatters.ts`. Use the store's initial `elapsedMs` and generated `stats` (`duration` and `filesOpened`), keep zero distinct from missing, and format bigint counts without truncating precision. Add an accessible exclusions navigation link or callback without wiring the starter App; document the props for `SearchPage` and leave route serving to shell integration. `RepositorySelect` (step 11) follows.
 
 ## Verification and completion
 
