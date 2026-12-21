@@ -122,7 +122,7 @@ Agree these exports before parallel implementation; use generated message types 
 | `SearchForm` | Query draft, native form submission, search button, initial focus. |
 | `AdvancedSearchFields` | Disclosure, include/exclude path fields, ignore case, literal mode. |
 | `RepositorySelect` | Controlled multi-selection using repository identifiers; native select initially. |
-| `SearchStats` | Client/server timing, file counts, exclusions navigation. |
+| `SearchStats` — complete | Client/server timing, file counts, exclusions navigation. |
 | `SearchResults` — complete | Idle/loading/error/no-results/canceled handling and repository groups. |
 | `ResultsToolbar` — complete | Expand/collapse all actions. |
 | `RepositoryResults` — complete | Repository heading/display name, bulk file toggle, files, page control. |
@@ -225,7 +225,7 @@ For sequential implementation, follow the order below. Build the smallest result
 | 7 | `ResultsToolbar` — complete | See implementation handoff below; results-wide expand/collapse callbacks. |
 | 8 | `LoadingState`, `ErrorMessage`, `EmptyState` — complete | See implementation handoff below; shared status primitives. |
 | 9 | `SearchResults` — complete | See implementation handoff below; status handling, repository ordering, and expansion reducer. |
-| 10 | `SearchStats` | Duration and count formatters. |
+| 10 | `SearchStats` — complete | See implementation handoff below; client/server timing, files opened, exclusions link, and shared formatters. |
 | 11 | `RepositorySelect` | Repository metadata and controlled multiple selection. |
 | 12 | `AdvancedSearchFields` | `RepositorySelect`; advanced disclosure and search options. |
 | 13 | `SearchForm` | Advanced fields and search-draft normalization. |
@@ -246,7 +246,7 @@ For every step:
 
 Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
 
-Next implement `SearchStats` (step 10), including the shared duration and count formatters.
+Next implement `RepositorySelect` (step 11), the controlled multi-repository input.
 
 ## Implementation status and handoff
 
@@ -422,9 +422,25 @@ Integration contract:
 
 Verification completed: repository-root `make`, `npm test --prefix ui` (21 files, 95 tests), and `npm run lint --prefix ui` passed. Browser and assistive-technology checks, the Go test suite, and application integration were not run for this isolated component.
 
-### Next: SearchStats (step 10)
+### Completed: SearchStats (step 10)
 
-Implement `SearchStats`, its CSS Module and fixture tests, and `ui/src/shared/formatters.ts`. Use the store's initial `elapsedMs` and generated `stats` (`duration` and `filesOpened`), keep zero distinct from missing, and format bigint counts without truncating precision. Add an accessible exclusions navigation link or callback without wiring the starter App; document the props for `SearchPage` and leave route serving to shell integration. `RepositorySelect` (step 11) follows.
+Changed/added files:
+
+- `ui/src/features/search/components/SearchStats.tsx` and `SearchStats.module.css`: named exports `SearchStats` and `SearchStatsProps = { elapsedMs?: number; stats?: SearchStatsData; exclusionsHref: string }`, where `SearchStatsData` is the generated `SearchStats` message. Uses a wrapping description list for client time, server time, and files opened, plus a native exclusions link.
+- `ui/src/shared/formatters.ts`: `durationToMilliseconds(duration: Duration): number` combines seconds and fractional milliseconds from nanoseconds. `formatMilliseconds(milliseconds: number): string` groups digits and displays up to two decimal places with an `ms` suffix. `formatCount(count: number | bigint): string` groups digits without converting bigint counts to numbers. Display formatting uses `en-US`.
+- Colocated `SearchStats.test.tsx` and `formatters.test.ts`: independent client/server values, duration conversion and display rounding, exact uint64 counts, zero versus missing values, and exclusions navigation without statistics.
+- `ui/plan.md`: completion status and next-component handoff.
+
+Integration contract:
+
+- In `SearchPage`, render `<SearchStats elapsedMs={state.elapsedMs} stats={state.stats} exclusionsHref="/excluded_files.html" />` using the existing search snapshot. The store provides the initial timing and statistics and preserves them across pagination. Pass these through even when the completed search has no matching files; do not gate statistics on repository results.
+- Missing metrics are omitted individually and zero values are displayed. Keep the component available even before a search so exclusions remain reachable. The caller supplies the destination; the native link navigates normally, and shell integration still owns serving `/excluded_files.html` and verifying Back/Forward. No app, store, or server wiring changed in this step.
+
+Verification completed: repository-root `make`, `npm test --prefix ui` (23 files, 101 tests), and `npm run lint --prefix ui` passed. Browser checks, the Go test suite, and application integration were not run for this isolated component.
+
+### Next: RepositorySelect (step 11)
+
+Implement a labeled, controlled native multi-select with a CSS Module and fixture tests. Use repository identifiers as values and the shared display-name fallback for labels. An empty selection means all repositories. Report the selected identifiers to the parent without owning the draft, reading the URL, or running searches; normalization of restored or submitted selections belongs to the form/URL layer. Test selection, clearing, and controlled updates with typed repository fixtures. Document the props for `AdvancedSearchFields` (step 12).
 
 ## Verification and completion
 
