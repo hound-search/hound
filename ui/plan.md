@@ -133,7 +133,8 @@ Agree these exports before parallel implementation; use generated message types 
 | `LoadMoreResults` — complete | Loaded/available file counts and per-repository pending, error, and retry controls. |
 | `ExcludedFilesPage` | Single-repository selection and `useRepoExclusions` orchestration. |
 | `ExcludedFilesTable` | Semantic filename/reason table and source links. |
-| Shared `Icon`, `LoadingState`, `ErrorMessage`, `EmptyState` | Small reusable display primitives, accessible names/status behavior. |
+| Shared `LoadingState`, `ErrorMessage`, `EmptyState` — complete | Loading live region, error alert with optional retry, and neutral empty-state text. |
+| Shared `Icon` | Add when a component needs a reusable icon. |
 
 Keep ordinary options, labels, and generated-file badges inline unless reuse warrants extraction. Avoid nesting links inside disclosure buttons or making an entire clickable header intercept source-link navigation.
 
@@ -222,7 +223,7 @@ For sequential implementation, follow the order below. Build the smallest result
 | 5 | `LoadMoreResults` — complete | See implementation handoff below; counts, pending state, and local retry. |
 | 6 | `RepositoryResults` — complete | See implementation handoff below; controlled bulk toggle, file list, and pagination. |
 | 7 | `ResultsToolbar` — complete | See implementation handoff below; results-wide expand/collapse callbacks. |
-| 8 | `LoadingState`, `ErrorMessage`, `EmptyState` | Build each individually as needed by the results and pages. |
+| 8 | `LoadingState`, `ErrorMessage`, `EmptyState` — complete | See implementation handoff below; shared status primitives. |
 | 9 | `SearchResults` | Repository groups, toolbar, status components, result ordering, and expansion reducer. |
 | 10 | `SearchStats` | Duration and count formatters. |
 | 11 | `RepositorySelect` | Repository metadata and controlled multiple selection. |
@@ -245,7 +246,7 @@ For every step:
 
 Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
 
-Next implement the shared status primitives (step 8), starting with `LoadingState`.
+Next implement `SearchResults` (step 9), including stable repository ordering and results-tree expansion ownership.
 
 ## Implementation status and handoff
 
@@ -385,9 +386,26 @@ Integration contract:
 
 Verification completed: repository-root `make`, `npm test --prefix ui` (15 files, 83 tests), and `npm run lint --prefix ui` passed. Browser checks, the Go test suite, and application integration were not run for this isolated component.
 
-### Next: LoadingState, ErrorMessage, and EmptyState (step 8)
+### Completed: LoadingState, ErrorMessage, and EmptyState (step 8)
 
-Build the shared status primitives individually in `ui/src/shared/components/`, starting with `LoadingState`. Use caller-provided messages, live status semantics for loading, and alert semantics for errors. Keep request handling and status selection in the consuming pages or results tree; use an optional caller-supplied retry action where relevant. Verify each primitive in isolation before composing them in `SearchResults` (step 9). Result ordering/formatters, expansion ownership, and application integration remain pending.
+Changed/added files (all components are in `ui/src/shared/components/`):
+
+- `LoadingState.tsx`: named exports `LoadingState` and `LoadingStateProps = { message: string }`. The colocated CSS Module styles the decorative indicator and respects reduced motion. The test covers updates to a persistent live region.
+- `ErrorMessage.tsx`: named exports `ErrorMessage` and `ErrorMessageProps = { message: string; onRetry?: () => void; retryLabel?: string }`. The colocated CSS Module provides light/dark styling and visible button focus. Tests cover safe alert text, optional retry, and button behavior inside forms.
+- `EmptyState.tsx`: named exports `EmptyState` and `EmptyStateProps = { message: string }`. The colocated CSS Module wraps long text. The test covers neutral, caller-provided copy without alert or live-region semantics.
+- `ui/plan.md`: completion status and next-component handoff.
+
+Integration contract:
+
+- Keep `LoadingState` mounted with `message=""` when not loading, then supply the loading message as state changes. Empty messages render an empty, unhidden `role="status"` region so assistive technologies can observe the update. The spinner is decorative and only animates when reduced motion and forced colors are not requested.
+- Supply display-ready text to `ErrorMessage`; it doesn't accept or interpret RPC error objects. Pass `onRetry` only where a retry is available. The native button is outside the alert and its default label is `Retry`. The caller handles request state and retries.
+- Use `EmptyState` for neutral copy such as idle guidance or no results. It does not announce updates on its own; the consuming page/results tree owns any outcome announcements and should avoid duplicate live regions. Shared status primitives do not fetch or choose which state to show. Existing per-repository pagination remains local to `LoadMoreResults`.
+
+Verification completed: repository-root `make`, `npm test --prefix ui` (18 files, 88 tests), and `npm run lint --prefix ui` passed. Browser and assistive-technology checks, the Go test suite, and application integration were not run for these isolated components.
+
+### Next: SearchResults (step 9)
+
+Compose the status primitives, `ResultsToolbar`, and `RepositoryResults` against submitted search snapshots and typed fixtures, without wiring the app or sending RPCs from result components. Implement the initial file-count/name ordering and preserve it on page append. Own expansion in the results tree: reset on each new submitted request (even for the same query), retain state across pagination, and apply explicit repository/global choices to newly appended files. Compile highlights from the submitted request. See the preceding handoffs for exact child props and package C for acceptance criteria. `SearchStats`, formatters, and `SearchPage` integration are later steps.
 
 ## Verification and completion
 
