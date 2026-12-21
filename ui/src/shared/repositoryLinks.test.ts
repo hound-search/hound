@@ -1,13 +1,36 @@
 import { create } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
 import { RepoSchema } from "../gen/hound_pb";
-import { repositoryFileUrl } from "./repositoryLinks";
+import { repositoryDisplayName, repositoryFileUrl } from "./repositoryLinks";
 
 const repo = (
     url: string,
     baseUrl = "{url}/blob/{rev}/{path}{anchor}",
     anchor = "#L{line}"
 ) => create(RepoSchema, { url, urlPattern: { baseUrl, anchor } });
+
+it("prefers configured labels and falls back to the repository identifier without a usable path", () => {
+    expect(
+        repositoryDisplayName("id", {
+            ...repo("https://host/owner/project.git"),
+            displayName: "My Project",
+        })
+    ).toBe("My Project");
+    expect(repositoryDisplayName("id")).toBe("id");
+    expect(repositoryDisplayName("id", repo("https://host/"))).toBe("id");
+    expect(repositoryDisplayName("id", repo("local.git"))).toBe("id");
+});
+
+it.each([
+    "https://host/owner/project.git",
+    "https://host/group/owner/project.git/?source=config",
+    "git@host:owner/project.git",
+    "ssh://git@host:7999/owner/project.git",
+])("derives a label from %s without a source-link template", (url) => {
+    expect(repositoryDisplayName("id", create(RepoSchema, { url }))).toBe(
+        "owner / project"
+    );
+});
 
 it("builds revision-specific HTTPS file and line links", () => {
     const metadata = repo("https://github.com/org/project.git");

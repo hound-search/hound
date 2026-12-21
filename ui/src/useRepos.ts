@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { Repo } from "./gen/hound_pb";
+import { repositoryDisplayName } from "./shared/repositoryLinks";
 import { useConfig } from "./useConfig";
 
 const emptyRepos: Repo[] = [];
@@ -20,7 +21,7 @@ export function useRepos() {
             refresh,
             getRepo: (name: string) => byName.get(name),
             getDisplayName: (name: string) =>
-                byName.get(name)?.displayName || name,
+                repositoryDisplayName(name, byName.get(name)),
         }),
         [repos, byName, isLoading, error, refresh]
     );

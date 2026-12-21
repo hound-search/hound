@@ -67,8 +67,9 @@ while fetching. Errors are typed Connect errors. An empty repository list is a
 successful response, so use `isLoading` and `error` to distinguish those states.
 
 `useRepos()` shares the same loading, error, and refresh state. `getRepo(name)`
-returns the repository or undefined; `getDisplayName(name)` falls back to the
-repository name. All consumers share the provider's request.
+returns the repository or undefined; `getDisplayName(name)` prefers the configured
+label, then a name derived from the remote URL, then the repository identifier.
+All consumers share the provider's request.
 
 The provider synchronizes `document.title` after successful responses and restores
 the previous title on unmount. Superseded requests are aborted and their results
