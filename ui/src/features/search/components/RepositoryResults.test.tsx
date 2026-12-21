@@ -8,8 +8,8 @@ import {
     RepoSearchResultSchema,
 } from "../../../gen/hound_pb";
 import type { RepoPagination } from "../../../searchStore";
-import { RepositoryResults } from "./RepositoryResults";
 import type { RepositoryResultsProps } from "./RepositoryResults";
+import { RepositoryResults } from "./RepositoryResults";
 
 const repo = create(RepoSchema, {
     name: "project",
