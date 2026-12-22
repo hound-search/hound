@@ -124,6 +124,18 @@ it("waits for config, runs a legacy URL once in StrictMode, and pages using the 
         fileOffset: 0,
         includeStats: true,
     });
+    // Verify the page wires server statistics and the default exclusions URL.
+    expect(
+        screen.getByText("Server time").nextElementSibling?.textContent
+    ).toBe("2.5 ms");
+    expect(
+        screen.getByText("Files opened").nextElementSibling?.textContent
+    ).toBe("42");
+    expect(
+        screen
+            .getByRole("link", { name: "Excluded files" })
+            .getAttribute("href")
+    ).toBe("/excluded_files.html");
 
     fireEvent.change(query(), { target: { value: "DOG" } });
     expect(search).toHaveBeenCalledTimes(1);
