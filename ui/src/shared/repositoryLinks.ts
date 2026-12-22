@@ -28,7 +28,10 @@ export function repositoryDisplayName(
     return owner ? `${owner} / ${project}` : project;
 }
 
-function expand(template: string, values: Record<string, string>): string {
+function expand(
+    template: string,
+    values: Record<string, string | undefined>
+): string {
     return template.replace(
         /\{([^{}]+)\}/g,
         (token, name: string) => values[name] ?? token
@@ -75,7 +78,9 @@ export function repositoryFileUrl(
         project,
         repo: repoName,
         path,
-        rev: revision ?? "",
+        // Exclusions (among other callers) have no indexed revision. Leave
+        // {rev} unresolved so a template that requires it produces no link.
+        rev: revision || undefined,
         anchor,
     });
     // Only web destinations are usable source links, including relative templates.

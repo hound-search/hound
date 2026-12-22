@@ -1,0 +1,29 @@
+.table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    text-align: start;
+}
+
+.table th,
+.table td {
+    padding: 0.5rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.filename {
+    font-family: var(--mono);
+    font-weight: normal;
+    white-space: pre-wrap;
+}
+
+.filename a {
+    color: inherit;
+}
+
+.filename a:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
