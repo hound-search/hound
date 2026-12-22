@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import type { Repo } from "../../../gen/hound_pb";
 import type { SearchActions } from "../../../searchStore";
 import {
-    normalizeSearchRepos,
     parseSearchParams,
+    resolveSearchRepos,
     serializeSearchParams,
     toSearchOptions,
     type SearchDraft,
 } from "../searchParams";
 
-type UrlSearchActions = Pick<SearchActions, "search" | "clear">;
+type UrlSearchActions = Pick<
+    SearchActions,
+    "search" | "clear" | "completeEmptySearch"
+>;
 
 function readDraft(): SearchDraft {
     return parseSearchParams(window.location.search);
@@ -58,17 +61,21 @@ export function useSearchUrlState(
             const draft = restoration ?? readDraft();
             pending.current = undefined;
             appliedActions.current = actions;
-            // Shared patterns can contain meaningful leading or trailing spaces.
-            run(
-                {
-                    ...draft,
-                    repos: normalizeSearchRepos(
-                        draft.repos,
-                        repos.map((repo) => repo.name)
-                    ),
-                },
-                actions
+            const selectedRepos = resolveSearchRepos(
+                draft.repos,
+                repos.map((repo) => repo.name)
             );
+            if (draft.query === "") {
+                actions.clear();
+            } else if (selectedRepos === null) {
+                // An empty RPC repo list would search all repositories instead.
+                actions.completeEmptySearch(toSearchOptions(draft));
+            } else {
+                // Keep shared patterns verbatim, including surrounding spaces.
+                void actions.search(
+                    toSearchOptions({ ...draft, repos: selectedRepos })
+                );
+            }
         });
         return () => {
             active = false;

@@ -36,6 +36,8 @@ export type SearchState = {
 export type SearchActions = {
     /** Empty queries clear results without sending an RPC. Errors are exposed in state. */
     search: (options: SearchOptions) => Promise<void>;
+    /** Completes a search locally when its explicit scope matches no repositories. */
+    completeEmptySearch: (options: SearchOptions) => void;
     clear: () => void;
     cancel: () => void;
     /** Retries a failed page; duplicate calls for a pending page are ignored. */
@@ -52,6 +54,16 @@ function initialState(): SearchState {
         error: undefined,
         pagination: new Map(),
     };
+}
+
+function snapshotRequest(options: SearchOptions): SearchRequest {
+    return create(SearchRequestSchema, {
+        ...options,
+        fileOffset: 0,
+        fileLimit: options.fileLimit ?? 20,
+        includeStats: options.includeStats ?? true,
+        repos: [...(options.repos ?? [])],
+    });
 }
 
 /** One store per provider/client. Synchronous snapshots also guard batched action calls. */
@@ -84,6 +96,14 @@ export function createSearchStore(client: Client) {
             abortRequests();
             publish(initialState());
         },
+        completeEmptySearch(options) {
+            abortRequests();
+            publish({
+                ...initialState(),
+                status: "success",
+                request: snapshotRequest(options),
+            });
+        },
         cancel() {
             abortRequests();
             const pagination = new Map(state.pagination);
@@ -103,13 +123,7 @@ export function createSearchStore(client: Client) {
                 return;
             }
             // Create a snapshot so later form edits cannot change pagination options.
-            const request = create(SearchRequestSchema, {
-                ...options,
-                fileOffset: 0,
-                fileLimit: options.fileLimit ?? 20,
-                includeStats: options.includeStats ?? true,
-                repos: [...(options.repos ?? [])],
-            });
+            const request = snapshotRequest(options);
             const controller = new AbortController();
             searchController = controller;
             const started = performance.now();

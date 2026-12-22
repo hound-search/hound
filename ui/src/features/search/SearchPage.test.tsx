@@ -229,6 +229,34 @@ it("preserves whitespace in shared patterns until the form is explicitly submitt
     expect(replaceState).not.toHaveBeenCalled();
 });
 
+it("shows no results for a removed repository filter without searching all repositories", async () => {
+    const { search, pushState, replaceState } = mount(
+        "/?q=foo&repos=deleted-repo"
+    );
+    search.mockResolvedValueOnce(response("all-repos.go"));
+    expect(await screen.findByText("No results found.")).toBeTruthy();
+    expect(query().value).toBe("foo");
+    expect(search).not.toHaveBeenCalled();
+    expect(window.location.search).toBe("?q=foo&repos=deleted-repo");
+
+    // The form has no available repository selected, so explicit submission
+    // uses its normal all-repositories behavior.
+    fireEvent.click(searchButton());
+    expect(await screen.findByText("all-repos.go")).toBeTruthy();
+    expect(search.mock.calls[0]?.[0]).toMatchObject({
+        query: "foo",
+        repos: [],
+    });
+    expect(window.location.search).toBe("?q=foo");
+
+    window.history.back();
+    expect(await screen.findByText("No results found.")).toBeTruthy();
+    expect(screen.queryByText("all-repos.go")).toBeNull();
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(pushState).toHaveBeenCalledTimes(1);
+    expect(replaceState).not.toHaveBeenCalled();
+});
+
 it("cancels a pending search when Back restores an empty URL and reruns it on Forward", async () => {
     const { search, pushState } = mount("/");
     let resolveSearch!: (value: SearchResponse) => void;

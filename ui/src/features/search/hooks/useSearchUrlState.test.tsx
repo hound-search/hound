@@ -9,6 +9,7 @@ const repos = [create(RepoSchema, { name: "hound" })];
 const callbacks = () => ({
     search: vi.fn().mockResolvedValue(undefined),
     clear: vi.fn(),
+    completeEmptySearch: vi.fn(),
 });
 
 afterEach(() => {

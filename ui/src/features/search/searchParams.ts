@@ -49,13 +49,14 @@ export function toSearchOptions(draft: SearchDraft): SearchOptions {
     };
 }
 
-/** Filter repository selections once configuration is available. */
-export function normalizeSearchRepos(
+/** `null` means an explicit filter matched nothing; `[]` means search all. */
+export function resolveSearchRepos(
     repos: readonly string[],
     validRepoNames: readonly string[]
-): string[] {
+): string[] | null {
     const valid = new Set(validRepoNames);
     const selected = new Set(repos.filter((name) => valid.has(name)));
+    if (repos.length > 0 && selected.size === 0) return null;
     return selected.size === valid.size ? [] : [...selected];
 }
 
@@ -69,6 +70,6 @@ export function normalizeSearchDraft(
         query: draft.query.trim(),
         fileRegexp: draft.fileRegexp.trim(),
         excludeFileRegexp: draft.excludeFileRegexp.trim(),
-        repos: normalizeSearchRepos(draft.repos, validRepoNames),
+        repos: resolveSearchRepos(draft.repos, validRepoNames) ?? [],
     };
 }

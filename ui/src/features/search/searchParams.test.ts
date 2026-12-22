@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
     normalizeSearchDraft,
     parseSearchParams,
+    resolveSearchRepos,
     serializeSearchParams,
     toSearchOptions,
     type SearchDraft,
@@ -39,6 +40,18 @@ it("normalizes all, none, and invalid selections to the all-repositories default
         normalizeSearchDraft({ ...draft, repos: ["unknown"] }, known).repos
     ).toEqual([]);
     expect(normalizeSearchDraft(draft, []).repos).toEqual([]);
+});
+
+it("distinguishes an unavailable explicit repository filter from all repositories", () => {
+    const known = ["alpha", "beta"];
+    expect(resolveSearchRepos(["removed"], known)).toBeNull();
+    expect(resolveSearchRepos(["removed"], [])).toBeNull();
+    expect(resolveSearchRepos(["alpha", "removed", "alpha"], known)).toEqual([
+        "alpha",
+    ]);
+    expect(resolveSearchRepos(["alpha", "beta"], known)).toEqual([]);
+    expect(resolveSearchRepos([], known)).toEqual([]);
+    expect(resolveSearchRepos([], [])).toEqual([]);
 });
 
 it("reads legacy booleans, wildcard repositories, plus spaces, and escaped regex text", () => {
