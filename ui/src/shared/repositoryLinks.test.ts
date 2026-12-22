@@ -42,6 +42,20 @@ it("builds revision-specific HTTPS file and line links", () => {
     );
 });
 
+it("requires a revision only when the file URL template uses it", () => {
+    const metadata = repo("https://github.com/org/project.git");
+    expect(repositoryFileUrl(metadata, "src/file.ts")).toBeUndefined();
+    expect(
+        repositoryFileUrl(metadata, "src/file.ts", undefined, "")
+    ).toBeUndefined();
+    expect(
+        repositoryFileUrl(
+            repo(metadata.url, "{url}/raw/main/{path}{anchor}"),
+            "src/file.ts"
+        )
+    ).toBe("https://github.com/org/project/raw/main/src/file.ts");
+});
+
 it.each([
     ["git@github.com:org/project.git", "//github.com/org/project"],
     ["ssh://hg@bitbucket.org/org/project", "//bitbucket.org/org/project"],

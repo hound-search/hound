@@ -132,7 +132,7 @@ Agree these exports before parallel implementation; use generated message types 
 | `HighlightedText` | Safe text/`mark` rendering; no HTML interpolation. |
 | `LoadMoreResults` — complete | Loaded/available file counts and per-repository pending, error, and retry controls. |
 | `ExcludedFilesPage` | Single-repository selection and `useRepoExclusions` orchestration. |
-| `ExcludedFilesTable` | Semantic filename/reason table and source links. |
+| `ExcludedFilesTable` — complete | Semantic filename/reason table and source links. |
 | Shared `LoadingState`, `ErrorMessage`, `EmptyState` — complete | Loading live region, error alert with optional retry, and neutral empty-state text. |
 | Shared `Icon` | Add when a component needs a reusable icon. |
 
@@ -230,7 +230,7 @@ For sequential implementation, follow the order below. Build the smallest result
 | 12 | `AdvancedSearchFields` — complete | See implementation handoff below; disclosure, controlled search options, and restoration helper. |
 | 13 | `SearchForm` — complete | See implementation handoff below; draft ownership, native form, and normalization. |
 | 14 | `SearchPage` — complete | See implementation handoff below; composed search UI and URL/history lifecycle. |
-| 15 | `ExcludedFilesTable` | Source-link helper. |
+| 15 | `ExcludedFilesTable` — complete | See implementation handoff below; semantic table and source links without a guessed revision. |
 | 16 | `ExcludedFilesPage` | Table, single-repository selection, and existing exclusions hook. Do not reuse multi-selection semantics unchanged. |
 | 17 | `AppShell` / `App` | Both pages, navigation, configuration states, and served-entry integration. |
 
@@ -246,7 +246,7 @@ For every step:
 
 Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
 
-Next implement `ExcludedFilesTable` (step 15), using typed exclusions and the shared source-link helper.
+Next implement `ExcludedFilesPage` (step 16), using the completed table and existing exclusions hook.
 
 ## Implementation status and handoff
 
@@ -508,9 +508,22 @@ Follow-ups: navigating Back to an empty search URL aborts a pending request with
 
 Verification completed on the SearchPage PR branch (`ui/search-page`, #618): `make` passed, and `make test` (Go with race detection, 72 legacy UI tests, 130 v2 tests), `npm run lint --prefix ui`, and Prettier checks passed after the URL restoration follow-ups. Browser checks and shell/served-entry integration remain pending.
 
-### Next: ExcludedFilesTable (step 15)
+### Completed: ExcludedFilesTable (step 15)
 
-Start from the SearchPage changes in PR #618 if they are not yet in `main`. Implement a presentational table for generated `Exclusion` rows and selected repository metadata. Render filename and reason as text, use `repositoryFileUrl` for usable filename links, and fall back to plain filenames when metadata or a suitable URL is unavailable. The exclusions response has no indexed revision; check templates that need `{rev}` rather than inventing a revision or default branch. Add a CSS Module and tests for semantic headers, links, missing metadata, and safe text. Leave selection, RPCs, and loading/error/empty states to `ExcludedFilesPage` (step 16).
+Changed/added files:
+
+- `ui/src/features/exclusions/ExcludedFilesTable.tsx` and `ExcludedFilesTable.module.css`: named exports `ExcludedFilesTable` and `ExcludedFilesTableProps = { exclusions: readonly Exclusion[]; repo?: Repo | null }`. The named table uses scoped column and row headers, preserves response order, and wraps long paths and reasons within the page. It renders filenames and reasons as React text.
+- `ui/src/shared/repositoryLinks.ts`: `repositoryFileUrl` leaves `{rev}` unresolved if there is no revision, so templates requiring one return no link rather than a broken path. `GetExclusions` supplies no revision, so the standard `{url}/blob/{rev}/{path}{anchor}` template renders plain filenames. Custom templates that do not need a revision can still produce links; no branch is guessed and no line anchor is added.
+- Colocated `ExcludedFilesTable.test.tsx` and updated `repositoryLinks.test.ts`: scoped headers, row order, links updating with repository metadata, fallbacks for missing/unsafe/revision-dependent links, and safe literal text.
+- `ui/plan.md`: completion status and next-component handoff.
+
+Integration contract: use `<ExcludedFilesTable exclusions={exclusions} repo={getRepo(selectedRepo)} />` for nonempty exclusions belonging to the current selection. The table never selects a repository, calls RPC, or decides which loading/error/empty state to show. App and serving behavior are unchanged.
+
+Verification completed: `make`, `make test` (Go with race detection, 72 legacy UI tests, 133 v2 tests), `npm run lint --prefix ui`, and Prettier on the changed source files passed. Browser layout and served-entry integration remain pending.
+
+### Next: ExcludedFilesPage (step 16)
+
+Start from `ui/excluded-files-table` if these changes are not yet in `main`. Build a labeled native single-repository selector using `useRepos`; pass the selected identifier (not the `Repo` message) to `useRepoExclusions` and keep the hook disabled with no selection. Render unselected, loading, successful empty, and error/retry states, and show the completed table for the current repository's nonempty response. Test that changing selections never renders the old repository's rows or links under the new selection, that stale responses are ignored, and that retry uses the selected repository. Provide a Home link or navigation callback, but leave shell mounting and direct-entry serving to step 17.
 
 ## Verification and completion
 
