@@ -119,7 +119,7 @@ Agree these exports before parallel implementation; use generated message types 
 | --- | --- |
 | `App` / `AppShell` | Page selection, shell layout, configuration loading/error/retry, navigation. |
 | `SearchPage` | Connect URL lifecycle, form submission, search hooks, and results. |
-| `SearchForm` | Query draft, native form submission, search button, initial focus. |
+| `SearchForm` — complete | Query draft, native form submission, normalization, initial focus, and restoration. |
 | `AdvancedSearchFields` — complete | Controlled disclosure, include/exclude path fields, ignore case, literal mode, and repository selection. |
 | `RepositorySelect` — complete | Labeled native multi-select with controlled repository identifiers and a clear action. |
 | `SearchStats` — complete | Client/server timing, file counts, exclusions navigation. |
@@ -228,7 +228,7 @@ For sequential implementation, follow the order below. Build the smallest result
 | 10 | `SearchStats` — complete | See implementation handoff below; client/server timing, files opened, exclusions link, and shared formatters. |
 | 11 | `RepositorySelect` — complete | See implementation handoff below; repository metadata and controlled multiple selection. |
 | 12 | `AdvancedSearchFields` — complete | See implementation handoff below; disclosure, controlled search options, and restoration helper. |
-| 13 | `SearchForm` | Advanced fields and search-draft normalization. |
+| 13 | `SearchForm` — complete | See implementation handoff below; draft ownership, native form, and normalization. |
 | 14 | `SearchPage` | Form, results, statistics, URL hook/codec, and existing search store. |
 | 15 | `ExcludedFilesTable` | Source-link helper. |
 | 16 | `ExcludedFilesPage` | Table, single-repository selection, and existing exclusions hook. Do not reuse multi-selection semantics unchanged. |
@@ -246,7 +246,7 @@ For every step:
 
 Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
 
-Next implement `SearchForm` (step 13), including controlled draft ownership and submission normalization.
+Next implement `SearchPage` (step 14), including URL restoration and integration with the search store.
 
 ## Implementation status and handoff
 
@@ -472,9 +472,26 @@ Integration contract:
 
 Verification completed: repository-root `make fmt`, `make`, `npm test --prefix ui` (25 files, 109 tests), and `npm run lint --prefix ui` passed. Browser checks, the Go test suite, and application integration were not run for this isolated component.
 
-### Next: SearchForm (step 13)
+### Completed: SearchForm (step 13)
 
-Implement the native form, initial query focus, and controlled `SearchDraft`, using `AdvancedSearchFields` with the contract above. Add the draft normalization helpers needed for trimming search/path text and normalizing configured repository selections on submission. Ensure an explicit initial/restored draft replaces local values and resets disclosure visibility without letting ordinary results updates replace user edits. Test normalized submits, empty-query behavior, draft edits, and restoration with fixtures. URL/history synchronization and RPC calls remain for `SearchPage` (step 14).
+Changed/added files:
+
+- `ui/src/features/search/components/SearchForm.tsx` and `SearchForm.module.css`: named exports `SearchForm` and `SearchFormProps = { initialDraft: SearchDraft; repos?: readonly Repo[]; onSubmit: (draft: SearchDraft) => void }`. Provides a native search form with initial query focus, a controlled draft and disclosure, and normal form submission.
+- `ui/src/features/search/searchParams.ts`: exports `SearchDraft = AdvancedSearchOptions & { query: string }` and `normalizeSearchDraft(draft, validRepoNames)`. Normalization trims query and both path regexes, filters unknown repository identifiers, deduplicates without changing the remaining selection order, and maps all selected to `[]`. URL codecs and `toSearchOptions` are still pending.
+- Colocated `SearchForm.test.tsx` and `searchParams.test.ts`: initial focus, draft edits and submission snapshots, normalized text and selections, blank queries, same-value restorations, config delay, and disclosure reset.
+- `ui/plan.md`: completion status and next-component handoff.
+
+Integration contract:
+
+- Pass the initial or restored URL draft as `initialDraft`. Keep its object identity stable across edits, explicit submissions, pagination, and ordinary rerenders. Provide a fresh object for each Back/Forward restoration, even if the values are the same: the form replaces its draft and recomputes disclosure visibility without remounting or refocusing. Initial URL and popstate search execution still belong to the URL hook, not the form.
+- Pass `repos={config?.repos}` or an equivalent value that distinguishes unknown config (`undefined`, submission blocked) from an empty configured list (`[]`, shell owns the empty-config state). The form preserves restored selections and local edits while config loads, and normalizes them only on explicit submission.
+- `onSubmit` receives a normalized snapshot, including a possible empty query. Treat empty as clearing submitted search state locally, not as an RPC. `SearchActions.search` already clears on an empty query; do not change the store's whitespace contract. Form edits do not submit anything, and the form does not write history or call RPCs.
+
+Verification completed: repository-root `make fmt`, `make`, `npm test --prefix ui` (27 files, 115 tests), and `npm run lint --prefix ui` passed. Browser checks, the Go test suite, and application integration were not run for this isolated component.
+
+### Next: SearchPage (step 14)
+
+Finish the codec and `toSearchOptions` in `searchParams.ts`, implement `useSearchUrlState`, and compose `SearchForm`, `SearchStats`, and `SearchResults` with the existing providers. Keep URL-driven searches in one owner: run a nonempty initial URL query when config is available, normalize explicit submissions and add one history entry, and restore both the form and submitted search on Back/Forward without writing history. Pass a stable restoration snapshot to the form and preserve the store's request identity for results. Test these flows, including StrictMode, with fixture clients. Leave app navigation and serving the exclusions route for shell integration.
 
 ## Verification and completion
 
