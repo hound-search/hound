@@ -193,6 +193,42 @@ it("pushes only on explicit submission and restores both form and search on Back
     expect(search).toHaveBeenCalledTimes(5);
 });
 
+it("preserves whitespace in shared patterns until the form is explicitly submitted", async () => {
+    const { search, pushState, replaceState } = mount(
+        "/?q=%20foo&literal=1&files=+src&excludeFiles=test%20"
+    );
+    const sharedPatterns = {
+        query: " foo",
+        fileRegexp: " src",
+        excludeFileRegexp: "test ",
+        literalSearch: true,
+    };
+    await waitFor(() =>
+        expect(search.mock.calls[0]?.[0]).toMatchObject(sharedPatterns)
+    );
+    expect(query().value).toBe(" foo");
+    expect(pushState).not.toHaveBeenCalled();
+
+    fireEvent.click(searchButton());
+    expect(search.mock.calls[1]?.[0]).toMatchObject({
+        query: "foo",
+        fileRegexp: "src",
+        excludeFileRegexp: "test",
+        literalSearch: true,
+    });
+    expect(window.location.search).toBe(
+        "?q=foo&literal=1&files=src&excludeFiles=test"
+    );
+
+    window.history.back();
+    await waitFor(() =>
+        expect(search.mock.calls[2]?.[0]).toMatchObject(sharedPatterns)
+    );
+    expect(query().value).toBe(" foo");
+    expect(pushState).toHaveBeenCalledTimes(1);
+    expect(replaceState).not.toHaveBeenCalled();
+});
+
 it("cancels a pending search when Back restores an empty URL and reruns it on Forward", async () => {
     const { search, pushState } = mount("/");
     let resolveSearch!: (value: SearchResponse) => void;

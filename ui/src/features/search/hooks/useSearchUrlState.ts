@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Repo } from "../../../gen/hound_pb";
 import type { SearchActions } from "../../../searchStore";
 import {
-    normalizeSearchDraft,
+    normalizeSearchRepos,
     parseSearchParams,
     serializeSearchParams,
     toSearchOptions,
@@ -58,11 +58,15 @@ export function useSearchUrlState(
             const draft = restoration ?? readDraft();
             pending.current = undefined;
             appliedActions.current = actions;
+            // Shared patterns can contain meaningful leading or trailing spaces.
             run(
-                normalizeSearchDraft(
-                    draft,
-                    repos.map((repo) => repo.name)
-                ),
+                {
+                    ...draft,
+                    repos: normalizeSearchRepos(
+                        draft.repos,
+                        repos.map((repo) => repo.name)
+                    ),
+                },
                 actions
             );
         });

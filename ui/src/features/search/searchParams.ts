@@ -49,18 +49,26 @@ export function toSearchOptions(draft: SearchDraft): SearchOptions {
     };
 }
 
-/** Normalize only after the configured repository names are known. */
+/** Filter repository selections once configuration is available. */
+export function normalizeSearchRepos(
+    repos: readonly string[],
+    validRepoNames: readonly string[]
+): string[] {
+    const valid = new Set(validRepoNames);
+    const selected = new Set(repos.filter((name) => valid.has(name)));
+    return selected.size === valid.size ? [] : [...selected];
+}
+
+/** Trim patterns only on explicit form submission. */
 export function normalizeSearchDraft(
     draft: SearchDraft,
     validRepoNames: readonly string[]
 ): SearchDraft {
-    const valid = new Set(validRepoNames);
-    const selected = new Set(draft.repos.filter((name) => valid.has(name)));
     return {
         ...draft,
         query: draft.query.trim(),
         fileRegexp: draft.fileRegexp.trim(),
         excludeFileRegexp: draft.excludeFileRegexp.trim(),
-        repos: selected.size === valid.size ? [] : [...selected],
+        repos: normalizeSearchRepos(draft.repos, validRepoNames),
     };
 }

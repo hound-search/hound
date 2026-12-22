@@ -34,6 +34,18 @@ it("starts only one initial search if config is already available during StrictM
     expect(pushState).not.toHaveBeenCalled();
 });
 
+it("searches a whitespace-only URL query rather than clearing it", async () => {
+    window.history.replaceState(null, "", "/?q=%20%20&literal=1");
+    const actions = callbacks();
+    renderHook(() => useSearchUrlState(repos, actions));
+    await waitFor(() =>
+        expect(actions.search).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ query: "  ", literalSearch: true })
+        )
+    );
+    expect(actions.clear).not.toHaveBeenCalled();
+});
+
 it("runs only the latest location if history changes before configuration arrives", async () => {
     window.history.replaceState(null, "", "/?q=initial");
     const actions = callbacks();

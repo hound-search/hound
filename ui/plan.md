@@ -37,7 +37,7 @@ Do not introduce another request cache/store, fetch configuration separately in 
 
 - Search regular expressions or literal text, optionally ignoring case.
 - Include and exclude file-path regexes; select multiple repositories. Empty selection means all repositories.
-- Trim form query/path fields on submission, matching legacy form behavior. The store itself deliberately accepts whitespace; do not change its contract.
+- Trim form query/path fields only on explicit submission, matching legacy form behavior. URL restoration preserves decoded patterns verbatim, including whitespace-only queries. The store deliberately accepts whitespace; do not change its contract.
 - Restore searches from query parameters and run a nonempty initial URL query once configuration is available.
 - Update shareable URLs on explicit submission; restore form and submitted search on Back/Forward without adding another history entry.
 - Show distinct idle, searching, no-results, and error states; handle configuration failure and an empty configured repository list.
@@ -104,7 +104,7 @@ Agree these exports before parallel implementation; use generated message types 
 
 - `SearchDraft = { query: string; fileRegexp: string; excludeFileRegexp: string; ignoreCase: boolean; literalSearch: boolean; repos: string[] }`.
 - `parseSearchParams(search: string): SearchDraft` and `serializeSearchParams(draft: SearchDraft): string`. Support `q`, `i`, `literal`, `files`, `excludeFiles`, `repos`; boolean values `fosho`, `true`, `1` (case insensitive) mean true; missing values mean false. Empty repositories and `*` mean all. Use `URLSearchParams` to handle encoding and classic `+` spaces.
-- `normalizeSearchDraft(draft, validRepoNames): SearchDraft`: trim text, deduplicate/filter repository names, normalize all selected to `[]`. Do not erase URL selections before configuration loads.
+- `normalizeSearchDraft(draft, validRepoNames): SearchDraft`: trim text for explicit form submission and normalize repository selection. `normalizeSearchRepos(repos, validRepoNames): string[]` deduplicates/filters names and normalizes all selected to `[]`; use it independently for URL restoration without trimming any patterns. Do not erase URL selections before configuration loads.
 - `toSearchOptions(draft): SearchOptions`: map to generated RPC field names; pagination/statistics remain store defaults.
 - `CodeLineData = { number: number; content: string; isMatch: boolean }`; `coalesceMatches(matches: readonly LineMatch[]): CodeLineData[][]` merges overlapping context and preserves matching-line flags.
 - `HighlightSegment = { text: string; isMatch: boolean }`; compile the submitted query with literal/ignore-case behavior and segment matching lines. Preserve leading Go inline flags supported by legacy conversion; unsupported JavaScript patterns render plain text. Zero-length matches must terminate safely. Never use `dangerouslySetInnerHTML`.
@@ -504,9 +504,9 @@ Integration contract:
 - In shell integration, mount `<SearchPage />` under `ClientProvider`, `ConfigProvider`, and `SearchProvider` for the search route. The starter `App` is not wired yet. The shell owns configuration loading/error/retry/empty states and direct entry for `/excluded_files.html`; do not add another URL-driven search or `popstate` listener for search state.
 - `restoredDraft` retains its identity through explicit submissions, config refreshes, and search updates. Each history restoration supplies a new snapshot so `SearchForm` replaces local edits. A restored URL draft can contain unknown repository IDs until config is known; only configured identifiers are passed to the store, and the URL is not rewritten on restoration. Do not clone the submitted request for `SearchResults`.
 
-Follow-up in `SearchPage.test.tsx`: navigating Back to an empty search URL aborts a pending request without issuing another RPC. Forward reruns the submitted search, and a late response from the canceled request cannot overwrite its results. Neither direction adds a history entry.
+Follow-ups: navigating Back to an empty search URL aborts a pending request without issuing another RPC. Forward reruns the submitted search, and a late response from the canceled request cannot overwrite its results. Initial and history-driven searches preserve whitespace in the query and both path regexes, while explicit form submission still trims them. Only a truly empty URL query clears the search; a whitespace-only URL query still runs.
 
-Verification completed on the SearchPage PR branch (`ui/search-page`, #618): `make`, `make test` (Go with race detection, 72 legacy UI tests, 125 v2 tests), `npm run lint --prefix ui`, and a Prettier check on the updated integration test passed. Legacy Jest emitted a nonfatal duplicate package-name warning. Browser checks and shell/served-entry integration remain pending.
+Verification completed on the SearchPage PR branch (`ui/search-page`, #618): `make` passed, and `make test` (Go with race detection, 72 legacy UI tests, 127 v2 tests), `npm run lint --prefix ui`, and Prettier checks passed after the whitespace follow-up. Browser checks and shell/served-entry integration remain pending.
 
 ### Next: ExcludedFilesTable (step 15)
 
