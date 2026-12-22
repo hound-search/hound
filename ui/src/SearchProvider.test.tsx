@@ -124,6 +124,26 @@ describe("search state", () => {
         expect(store.getSnapshot().request).toBeUndefined();
     });
 
+    it("completes a search with no matching repositories locally and aborts pending work", async () => {
+        const { search, store } = setup();
+        const pending = deferred();
+        search.mockReturnValue(pending.promise);
+        const task = store.actions.search({ query: "previous" });
+        store.actions.completeEmptySearch({ query: "new", repos: ["removed"] });
+        expect(search.mock.calls[0][1]?.signal?.aborted).toBe(true);
+        pending.resolve(response());
+        await task;
+        expect(search).toHaveBeenCalledTimes(1);
+        expect(store.getSnapshot()).toMatchObject({
+            status: "success",
+            request: { query: "new", repos: ["removed"] },
+            results: [],
+            stats: undefined,
+            elapsedMs: undefined,
+        });
+        expect(store.getSnapshot().pagination.size).toBe(0);
+    });
+
     it("aborts older searches and ignores stale successes and errors", async () => {
         const { search, store } = setup();
         const first = deferred();

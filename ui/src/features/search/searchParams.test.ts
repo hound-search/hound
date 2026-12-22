@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { normalizeSearchDraft, type SearchDraft } from "./searchParams";
+import {
+    normalizeSearchDraft,
+    parseSearchParams,
+    resolveSearchRepos,
+    serializeSearchParams,
+    toSearchOptions,
+    type SearchDraft,
+} from "./searchParams";
 
 const draft: SearchDraft = {
     query: "  search term  ",
@@ -33,4 +40,49 @@ it("normalizes all, none, and invalid selections to the all-repositories default
         normalizeSearchDraft({ ...draft, repos: ["unknown"] }, known).repos
     ).toEqual([]);
     expect(normalizeSearchDraft(draft, []).repos).toEqual([]);
+});
+
+it("distinguishes an unavailable explicit repository filter from all repositories", () => {
+    const known = ["alpha", "beta"];
+    expect(resolveSearchRepos(["removed"], known)).toBeNull();
+    expect(resolveSearchRepos(["removed"], [])).toBeNull();
+    expect(resolveSearchRepos(["alpha", "removed", "alpha"], known)).toEqual([
+        "alpha",
+    ]);
+    expect(resolveSearchRepos(["alpha", "beta"], known)).toEqual([]);
+    expect(resolveSearchRepos([], known)).toEqual([]);
+    expect(resolveSearchRepos([], [])).toEqual([]);
+});
+
+it("reads legacy booleans, wildcard repositories, plus spaces, and escaped regex text", () => {
+    expect(
+        parseSearchParams(
+            "?q=first&q=cat+%2B+%3D&i=FoShO&literal=TRUE&files=%5C.go%24&excludeFiles=a%26b&repos=*"
+        )
+    ).toEqual({
+        query: "cat + =",
+        fileRegexp: "\\.go$",
+        excludeFileRegexp: "a&b",
+        ignoreCase: true,
+        literalSearch: true,
+        repos: [],
+    });
+    expect(parseSearchParams("?i=1&literal=nope&repos=alpha,,beta")).toEqual({
+        query: "",
+        fileRegexp: "",
+        excludeFileRegexp: "",
+        ignoreCase: true,
+        literalSearch: false,
+        repos: ["alpha", "beta"],
+    });
+});
+
+it("round-trips punctuation, Unicode, and repository IDs before normalization", () => {
+    const escaped = { ...draft, query: "雪 + x=y?! #", repos: ["a/b", "x&y"] };
+    expect(parseSearchParams(serializeSearchParams(escaped))).toEqual(escaped);
+    expect(serializeSearchParams(parseSearchParams("?repos=*&i=0"))).toBe("");
+});
+
+it("maps the draft to request options without adding pagination or statistics", () => {
+    expect(toSearchOptions(draft)).toEqual(draft);
 });

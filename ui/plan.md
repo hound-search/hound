@@ -37,8 +37,8 @@ Do not introduce another request cache/store, fetch configuration separately in 
 
 - Search regular expressions or literal text, optionally ignoring case.
 - Include and exclude file-path regexes; select multiple repositories. Empty selection means all repositories.
-- Trim form query/path fields on submission, matching legacy form behavior. The store itself deliberately accepts whitespace; do not change its contract.
-- Restore searches from query parameters and run a nonempty initial URL query once configuration is available.
+- Trim form query/path fields only on explicit submission, matching legacy form behavior. URL restoration preserves decoded patterns verbatim, including whitespace-only queries. The store deliberately accepts whitespace; do not change its contract.
+- Restore searches from query parameters and run a nonempty initial URL query once configuration is available. An explicit URL filter matching no configured repositories returns no results without an RPC; it must not broaden to all repositories.
 - Update shareable URLs on explicit submission; restore form and submitted search on Back/Forward without adding another history entry.
 - Show distinct idle, searching, no-results, and error states; handle configuration failure and an empty configured repository list.
 - Group results by repository, file, and coalesced context block.
@@ -104,7 +104,7 @@ Agree these exports before parallel implementation; use generated message types 
 
 - `SearchDraft = { query: string; fileRegexp: string; excludeFileRegexp: string; ignoreCase: boolean; literalSearch: boolean; repos: string[] }`.
 - `parseSearchParams(search: string): SearchDraft` and `serializeSearchParams(draft: SearchDraft): string`. Support `q`, `i`, `literal`, `files`, `excludeFiles`, `repos`; boolean values `fosho`, `true`, `1` (case insensitive) mean true; missing values mean false. Empty repositories and `*` mean all. Use `URLSearchParams` to handle encoding and classic `+` spaces.
-- `normalizeSearchDraft(draft, validRepoNames): SearchDraft`: trim text, deduplicate/filter repository names, normalize all selected to `[]`. Do not erase URL selections before configuration loads.
+- `normalizeSearchDraft(draft, validRepoNames): SearchDraft`: trim text for explicit form submission and normalize repository selection. `resolveSearchRepos(repos, validRepoNames): string[] | null` deduplicates/filters names and returns `[]` for all or `null` for an explicit filter with no valid names. Use it independently for URL restoration without trimming any patterns. Do not erase URL selections before configuration loads.
 - `toSearchOptions(draft): SearchOptions`: map to generated RPC field names; pagination/statistics remain store defaults.
 - `CodeLineData = { number: number; content: string; isMatch: boolean }`; `coalesceMatches(matches: readonly LineMatch[]): CodeLineData[][]` merges overlapping context and preserves matching-line flags.
 - `HighlightSegment = { text: string; isMatch: boolean }`; compile the submitted query with literal/ignore-case behavior and segment matching lines. Preserve leading Go inline flags supported by legacy conversion; unsupported JavaScript patterns render plain text. Zero-length matches must terminate safely. Never use `dangerouslySetInnerHTML`.
@@ -118,7 +118,7 @@ Agree these exports before parallel implementation; use generated message types 
 | Component | Responsibility and dependencies |
 | --- | --- |
 | `App` / `AppShell` | Page selection, shell layout, configuration loading/error/retry, navigation. |
-| `SearchPage` | Connect URL lifecycle, form submission, search hooks, and results. |
+| `SearchPage` — complete | Connect URL lifecycle, form submission, search hooks, results, and statistics. |
 | `SearchForm` — complete | Query draft, native form submission, normalization, initial focus, and restoration. |
 | `AdvancedSearchFields` — complete | Controlled disclosure, include/exclude path fields, ignore case, literal mode, and repository selection. |
 | `RepositorySelect` — complete | Labeled native multi-select with controlled repository identifiers and a clear action. |
@@ -229,7 +229,7 @@ For sequential implementation, follow the order below. Build the smallest result
 | 11 | `RepositorySelect` — complete | See implementation handoff below; repository metadata and controlled multiple selection. |
 | 12 | `AdvancedSearchFields` — complete | See implementation handoff below; disclosure, controlled search options, and restoration helper. |
 | 13 | `SearchForm` — complete | See implementation handoff below; draft ownership, native form, and normalization. |
-| 14 | `SearchPage` | Form, results, statistics, URL hook/codec, and existing search store. |
+| 14 | `SearchPage` — complete | See implementation handoff below; composed search UI and URL/history lifecycle. |
 | 15 | `ExcludedFilesTable` | Source-link helper. |
 | 16 | `ExcludedFilesPage` | Table, single-repository selection, and existing exclusions hook. Do not reuse multi-selection semantics unchanged. |
 | 17 | `AppShell` / `App` | Both pages, navigation, configuration states, and served-entry integration. |
@@ -246,7 +246,7 @@ For every step:
 
 Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
 
-Next implement `SearchPage` (step 14), including URL restoration and integration with the search store.
+Next implement `ExcludedFilesTable` (step 15), using typed exclusions and the shared source-link helper.
 
 ## Implementation status and handoff
 
@@ -489,9 +489,28 @@ Integration contract:
 
 Verification completed: repository-root `make fmt`, `make`, `npm test --prefix ui` (27 files, 115 tests), and `npm run lint --prefix ui` passed. Browser checks, the Go test suite, and application integration were not run for this isolated component.
 
-### Next: SearchPage (step 14)
+### Completed: SearchPage (step 14)
 
-Finish the codec and `toSearchOptions` in `searchParams.ts`, implement `useSearchUrlState`, and compose `SearchForm`, `SearchStats`, and `SearchResults` with the existing providers. Keep URL-driven searches in one owner: run a nonempty initial URL query when config is available, normalize explicit submissions and add one history entry, and restore both the form and submitted search on Back/Forward without writing history. Pass a stable restoration snapshot to the form and preserve the store's request identity for results. Test these flows, including StrictMode, with fixture clients. Leave app navigation and serving the exclusions route for shell integration.
+Changed/added files:
+
+- `ui/src/features/search/SearchPage.tsx` and `SearchPage.module.css`: named exports `SearchPage` and `SearchPageProps = { exclusionsHref?: string }` (defaults to `/excluded_files.html`). Composes `SearchForm`, `SearchStats`, and `SearchResults` under the existing providers. Initial error retry uses the submitted request snapshot without changing history; page loading/retry delegates to the store.
+- `ui/src/features/search/hooks/useSearchUrlState.ts`: `useSearchUrlState(repos, { search, clear, completeEmptySearch })` returns `{ restoredDraft, submit }`. It is the sole owner of the location and `popstate`. Initial load and Back/Forward wait for configuration before running the latest location and never write history. Explicit normalized `submit(draft)` pushes one entry, preserves the pathname and fragment, and runs the search. An empty query clears without an RPC. Pending URL work is deferred past StrictMode effect replay and stale entries are ignored. If the RPC client is replaced, the hook replays the current URL once against the new store after its configuration loads, without writing history or resetting the form draft.
+- `ui/src/features/search/searchParams.ts`: added `parseSearchParams(search)`, `serializeSearchParams(draft)` (encoded string without `?`), and `toSearchOptions(draft)`. Supports legacy boolean spellings, wildcard repositories, classic `+` spaces, and last-value precedence for repeated keys. The codec preserves draft text; normalization is separate. Serialization omits default/empty fields, writes true flags as `1`, and leaves pagination and statistics to the store.
+- Colocated `SearchPage.test.tsx`, `hooks/useSearchUrlState.test.tsx`, and updated `searchParams.test.ts`: real Back/Forward in jsdom, StrictMode, late config and superseded restoration, explicit history writes, blank query clearing, retry, pagination and submitted highlights, statistics, and URL encoding. The client-replacement regression verifies replay of the last submitted URL against replacement config without losing unsaved form edits.
+- `ui/plan.md`: completion status and next-component handoff.
+
+Integration contract:
+
+- In shell integration, mount `<SearchPage />` under `ClientProvider`, `ConfigProvider`, and `SearchProvider` for the search route. The starter `App` is not wired yet. The shell owns configuration loading/error/retry/empty states and direct entry for `/excluded_files.html`; do not add another URL-driven search or `popstate` listener for search state.
+- `restoredDraft` retains its identity through explicit submissions, config refreshes, and search updates. Each history restoration supplies a new snapshot so `SearchForm` replaces local edits. A restored URL draft can contain unknown repository IDs until config is known; only configured identifiers are sent over RPC, and the URL is not rewritten on restoration. Do not clone the submitted request for `SearchResults`.
+
+Follow-ups: navigating Back to an empty search URL aborts a pending request without issuing another RPC. Forward reruns the submitted search, and a late response from the canceled request cannot overwrite its results. Initial and history-driven searches preserve whitespace in the query and both path regexes, while explicit form submission still trims them. Only a truly empty URL query clears the search; a whitespace-only URL query still runs. When no configured repository matches an explicit URL filter, the store's `completeEmptySearch` action completes locally with no results, aborting any pending work and preserving the submitted snapshot. Explicit form submission with no repository selected still searches all repositories.
+
+Verification completed on the SearchPage PR branch (`ui/search-page`, #618): `make` passed, and `make test` (Go with race detection, 72 legacy UI tests, 130 v2 tests), `npm run lint --prefix ui`, and Prettier checks passed after the URL restoration follow-ups. Browser checks and shell/served-entry integration remain pending.
+
+### Next: ExcludedFilesTable (step 15)
+
+Start from the SearchPage changes in PR #618 if they are not yet in `main`. Implement a presentational table for generated `Exclusion` rows and selected repository metadata. Render filename and reason as text, use `repositoryFileUrl` for usable filename links, and fall back to plain filenames when metadata or a suitable URL is unavailable. The exclusions response has no indexed revision; check templates that need `{rev}` rather than inventing a revision or default branch. Add a CSS Module and tests for semantic headers, links, missing metadata, and safe text. Leave selection, RPCs, and loading/error/empty states to `ExcludedFilesPage` (step 16).
 
 ## Verification and completion
 
