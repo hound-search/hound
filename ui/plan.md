@@ -504,11 +504,13 @@ Integration contract:
 - In shell integration, mount `<SearchPage />` under `ClientProvider`, `ConfigProvider`, and `SearchProvider` for the search route. The starter `App` is not wired yet. The shell owns configuration loading/error/retry/empty states and direct entry for `/excluded_files.html`; do not add another URL-driven search or `popstate` listener for search state.
 - `restoredDraft` retains its identity through explicit submissions, config refreshes, and search updates. Each history restoration supplies a new snapshot so `SearchForm` replaces local edits. A restored URL draft can contain unknown repository IDs until config is known; only configured identifiers are passed to the store, and the URL is not rewritten on restoration. Do not clone the submitted request for `SearchResults`.
 
-Verification completed: repository-root `make fmt`, `make`, `npm test --prefix ui` (29 files, 124 tests), and `npm run lint --prefix ui` passed. Browser checks, the Go test suite, and shell/served-entry integration were not run for this step.
+Follow-up in `SearchPage.test.tsx`: navigating Back to an empty search URL aborts a pending request without issuing another RPC. Forward reruns the submitted search, and a late response from the canceled request cannot overwrite its results. Neither direction adds a history entry.
+
+Verification completed on the SearchPage PR branch (`ui/search-page`, #618): `make`, `make test` (Go with race detection, 72 legacy UI tests, 125 v2 tests), `npm run lint --prefix ui`, and a Prettier check on the updated integration test passed. Legacy Jest emitted a nonfatal duplicate package-name warning. Browser checks and shell/served-entry integration remain pending.
 
 ### Next: ExcludedFilesTable (step 15)
 
-Implement a presentational table for generated `Exclusion` rows and selected repository metadata. Render filename and reason as text, use `repositoryFileUrl` for usable filename links, and fall back to plain filenames when metadata or a suitable URL is unavailable. The exclusions response has no indexed revision; do not assume it has search-result metadata. Add a CSS Module and tests for semantic headers, links, missing metadata, and safe text. Leave selection, RPCs, and loading/error/empty states to `ExcludedFilesPage` (step 16).
+Start from the SearchPage changes in PR #618 if they are not yet in `main`. Implement a presentational table for generated `Exclusion` rows and selected repository metadata. Render filename and reason as text, use `repositoryFileUrl` for usable filename links, and fall back to plain filenames when metadata or a suitable URL is unavailable. The exclusions response has no indexed revision; check templates that need `{rev}` rather than inventing a revision or default branch. Add a CSS Module and tests for semantic headers, links, missing metadata, and safe text. Leave selection, RPCs, and loading/error/empty states to `ExcludedFilesPage` (step 16).
 
 ## Verification and completion
 

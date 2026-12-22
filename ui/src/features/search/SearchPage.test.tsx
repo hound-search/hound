@@ -17,6 +17,7 @@ import {
     GetConfigResponseSchema,
     SearchResponseSchema,
     type GetConfigResponse,
+    type SearchResponse,
 } from "../../gen/hound_pb";
 import { SearchProvider } from "../../SearchProvider";
 import { SearchPage } from "./SearchPage";
@@ -190,6 +191,40 @@ it("pushes only on explicit submission and restores both form and search on Back
     ).toBeTruthy();
     expect(query().value).toBe("");
     expect(search).toHaveBeenCalledTimes(5);
+});
+
+it("cancels a pending search when Back restores an empty URL and reruns it on Forward", async () => {
+    const { search, pushState } = mount("/");
+    let resolveSearch!: (value: SearchResponse) => void;
+    const pendingSearch = new Promise<SearchResponse>((resolve) => {
+        resolveSearch = resolve;
+    });
+    search
+        .mockReturnValueOnce(pendingSearch)
+        .mockResolvedValueOnce(response("restored.go"));
+    await waitFor(() => expect(searchButton().disabled).toBe(false));
+    fireEvent.change(query(), { target: { value: "cat" } });
+    fireEvent.click(searchButton());
+    expect(search).toHaveBeenCalledTimes(1);
+    const signal = search.mock.calls[0][1]?.signal;
+    expect(signal?.aborted).toBe(false);
+
+    window.history.back();
+    expect(
+        await screen.findByText("Enter a query to search your repositories.")
+    ).toBeTruthy();
+    expect(query().value).toBe("");
+    expect(signal?.aborted).toBe(true);
+    expect(search).toHaveBeenCalledTimes(1);
+
+    window.history.forward();
+    expect(await screen.findByText("restored.go")).toBeTruthy();
+    expect(query().value).toBe("cat");
+    expect(search).toHaveBeenCalledTimes(2);
+    await act(async () => resolveSearch(response("stale.go")));
+    expect(screen.queryByText("stale.go")).toBeNull();
+    expect(screen.getByText("restored.go")).toBeTruthy();
+    expect(pushState).toHaveBeenCalledTimes(1);
 });
 
 it("retries the submitted snapshot without a history entry, and clears on an explicit blank submission", async () => {
