@@ -120,7 +120,7 @@ Agree these exports before parallel implementation; use generated message types 
 | `App` / `AppShell` | Page selection, shell layout, configuration loading/error/retry, navigation. |
 | `SearchPage` | Connect URL lifecycle, form submission, search hooks, and results. |
 | `SearchForm` | Query draft, native form submission, search button, initial focus. |
-| `AdvancedSearchFields` | Disclosure, include/exclude path fields, ignore case, literal mode. |
+| `AdvancedSearchFields` — complete | Controlled disclosure, include/exclude path fields, ignore case, literal mode, and repository selection. |
 | `RepositorySelect` — complete | Labeled native multi-select with controlled repository identifiers and a clear action. |
 | `SearchStats` — complete | Client/server timing, file counts, exclusions navigation. |
 | `SearchResults` — complete | Idle/loading/error/no-results/canceled handling and repository groups. |
@@ -227,7 +227,7 @@ For sequential implementation, follow the order below. Build the smallest result
 | 9 | `SearchResults` — complete | See implementation handoff below; status handling, repository ordering, and expansion reducer. |
 | 10 | `SearchStats` — complete | See implementation handoff below; client/server timing, files opened, exclusions link, and shared formatters. |
 | 11 | `RepositorySelect` — complete | See implementation handoff below; repository metadata and controlled multiple selection. |
-| 12 | `AdvancedSearchFields` | `RepositorySelect`; advanced disclosure and search options. |
+| 12 | `AdvancedSearchFields` — complete | See implementation handoff below; disclosure, controlled search options, and restoration helper. |
 | 13 | `SearchForm` | Advanced fields and search-draft normalization. |
 | 14 | `SearchPage` | Form, results, statistics, URL hook/codec, and existing search store. |
 | 15 | `ExcludedFilesTable` | Source-link helper. |
@@ -246,7 +246,7 @@ For every step:
 
 Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
 
-Next implement `AdvancedSearchFields` (step 12), the advanced disclosure and controlled search options.
+Next implement `SearchForm` (step 13), including controlled draft ownership and submission normalization.
 
 ## Implementation status and handoff
 
@@ -455,9 +455,26 @@ Integration contract:
 
 Verification completed: repository-root `make`, `npm test --prefix ui` (24 files, 105 tests), and `npm run lint --prefix ui` passed. Browser checks, the Go test suite, and application integration were not run for this isolated component.
 
-### Next: AdvancedSearchFields (step 12)
+### Completed: AdvancedSearchFields (step 12)
 
-Implement the advanced disclosure, labeled include/exclude path regex fields, ignore-case and literal-search checkboxes, and `RepositorySelect` using controlled draft values and callbacks. Ensure restored active options are visible, closing the disclosure preserves draft values, toggling it does not submit the form, and native multi-select keyboard behavior is preserved. Add a CSS Module and fixture tests, then document the `SearchForm` (step 13) integration contract. Leave URL/history and RPCs to their owners.
+Changed/added files:
+
+- `ui/src/features/search/components/AdvancedSearchFields.tsx` and `AdvancedSearchFields.module.css`: named exports `AdvancedSearchFields` and `AdvancedSearchFieldsProps = { repos: readonly Repo[]; value: AdvancedSearchOptions; onChange: (patch: Partial<AdvancedSearchOptions>) => void; expanded: boolean; onExpandedChange: (expanded: boolean) => void }`. Renders a native disclosure button, labeled path regex inputs and checkboxes, and the existing controlled `RepositorySelect`.
+- `ui/src/features/search/advancedSearchOptions.ts`: `AdvancedSearchOptions` contains the five non-query `SearchDraft` fields: `fileRegexp`, `excludeFileRegexp`, `ignoreCase`, `literalSearch`, and `repos`. `hasAdvancedSearchOptions(value): boolean` checks whether a restored draft has nonblank paths, an enabled checkbox, or a nonempty repository selection, even if repository metadata has not loaded.
+- Colocated `AdvancedSearchFields.test.tsx`: disclosure accessibility, non-submission, value retention across toggles, one-field patches, native select keyboard behavior, restored controlled options, and the restoration predicate.
+- `ui/plan.md`: completion status and next-component handoff.
+
+Integration contract:
+
+- In `SearchForm`, pass the draft as `value` and merge `onChange` patches into the current draft without modifying `query`. The child does not trim or validate paths or normalize repository selection. Form submission owns normalization; neither field edits nor disclosure changes issue requests.
+- Keep `expanded` in `SearchForm` and pass its setter as `onExpandedChange`. Initialize it with `hasAdvancedSearchOptions(initialDraft)` and recompute it when an incoming URL restoration replaces the draft. Do not derive it from every draft edit: the user must be able to collapse the panel while keeping active options. The disclosure hides its fields from the accessibility tree without clearing values; it is not a submit button. Preserve native select keyboard behavior and the form's normal Enter submission.
+- The starter App, URL handling, and RPC lifecycle are unchanged.
+
+Verification completed: repository-root `make fmt`, `make`, `npm test --prefix ui` (25 files, 109 tests), and `npm run lint --prefix ui` passed. Browser checks, the Go test suite, and application integration were not run for this isolated component.
+
+### Next: SearchForm (step 13)
+
+Implement the native form, initial query focus, and controlled `SearchDraft`, using `AdvancedSearchFields` with the contract above. Add the draft normalization helpers needed for trimming search/path text and normalizing configured repository selections on submission. Ensure an explicit initial/restored draft replaces local values and resets disclosure visibility without letting ordinary results updates replace user edits. Test normalized submits, empty-query behavior, draft edits, and restoration with fixtures. URL/history synchronization and RPC calls remain for `SearchPage` (step 14).
 
 ## Verification and completion
 
