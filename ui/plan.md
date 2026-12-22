@@ -22,7 +22,7 @@ Paths in this document are relative to the repository root unless shown in the p
 
 ## Existing foundation: reuse it
 
-The app already mounts `ClientProvider`, `ConfigProvider`, and `SearchProvider` under StrictMode. `App.tsx` currently displays configuration JSON; the actual search interface remains to be implemented.
+The app already mounts `ClientProvider`, `ConfigProvider`, and `SearchProvider` under StrictMode. `SearchPage` and `ExcludedFilesPage` are implemented and tested with those providers; `App.tsx` still displays configuration JSON until the shell wires in both pages.
 
 - `useClient`: injectable typed Connect client; default origin is the browser origin.
 - `useConfig` / `useRepos`: shared configuration fetch, retry, title synchronization, repository lookup, and display names.
@@ -131,7 +131,7 @@ Agree these exports before parallel implementation; use generated message types 
 | `CodeLine` | Line-number source link, preserved text spacing, highlight segments. |
 | `HighlightedText` | Safe text/`mark` rendering; no HTML interpolation. |
 | `LoadMoreResults` — complete | Loaded/available file counts and per-repository pending, error, and retry controls. |
-| `ExcludedFilesPage` | Single-repository selection and `useRepoExclusions` orchestration. |
+| `ExcludedFilesPage` — complete | Single-repository selection and `useRepoExclusions` orchestration. |
 | `ExcludedFilesTable` — complete | Semantic filename/reason table and source links. |
 | Shared `LoadingState`, `ErrorMessage`, `EmptyState` — complete | Loading live region, error alert with optional retry, and neutral empty-state text. |
 | Shared `Icon` | Add when a component needs a reusable icon. |
@@ -231,7 +231,7 @@ For sequential implementation, follow the order below. Build the smallest result
 | 13 | `SearchForm` — complete | See implementation handoff below; draft ownership, native form, and normalization. |
 | 14 | `SearchPage` — complete | See implementation handoff below; composed search UI and URL/history lifecycle. |
 | 15 | `ExcludedFilesTable` — complete | See implementation handoff below; semantic table and source links without a guessed revision. |
-| 16 | `ExcludedFilesPage` | Table, single-repository selection, and existing exclusions hook. Do not reuse multi-selection semantics unchanged. |
+| 16 | `ExcludedFilesPage` — complete | See implementation handoff below; single-repository selection, request states, and Home navigation. |
 | 17 | `AppShell` / `App` | Both pages, navigation, configuration states, and served-entry integration. |
 
 A minimal shell may be established earlier for development; finish its navigation and integration after the pages exist. `Icon` can be implemented when its first consumer needs it.
@@ -246,7 +246,7 @@ For every step:
 
 Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
 
-Next implement `ExcludedFilesPage` (step 16), using the completed table and existing exclusions hook.
+Next implement `AppShell` / `App` (step 17), mounting both pages and integrating navigation and served entries.
 
 ## Implementation status and handoff
 
@@ -521,9 +521,21 @@ Integration contract: use `<ExcludedFilesTable exclusions={exclusions} repo={get
 
 Verification completed: `make`, `make test` (Go with race detection, 72 legacy UI tests, 133 v2 tests), `npm run lint --prefix ui`, and Prettier on the changed source files passed. Browser layout and served-entry integration remain pending.
 
-### Next: ExcludedFilesPage (step 16)
+### Completed: ExcludedFilesPage (step 16)
 
-Start from `ui/excluded-files-table` if these changes are not yet in `main`. Build a labeled native single-repository selector using `useRepos`; pass the selected identifier (not the `Repo` message) to `useRepoExclusions` and keep the hook disabled with no selection. Render unselected, loading, successful empty, and error/retry states, and show the completed table for the current repository's nonempty response. Test that changing selections never renders the old repository's rows or links under the new selection, that stale responses are ignored, and that retry uses the selected repository. Provide a Home link or navigation callback, but leave shell mounting and direct-entry serving to step 17.
+Changed/added files:
+
+- `ui/src/features/exclusions/ExcludedFilesPage.tsx` and `ExcludedFilesPage.module.css`: named exports `ExcludedFilesPage` and `ExcludedFilesPageProps = { homeHref?: string }`. The default Home link goes to `/`. The labeled native selector uses configured display names for labels and identifiers for values. It starts unselected, clears a selection removed from configuration, and passes only the current identifier to `useRepoExclusions`.
+- Colocated `ExcludedFilesPage.test.tsx`: real providers under StrictMode, delayed configuration with no implicit request, distinct unselected/loading/empty states, removal of old rows while another repository loads, rejection of stale responses, current-repository filename links, error/retry, and Home link destinations.
+- `ui/plan.md`: completion status and next-component handoff.
+
+Integration contract: mount `<ExcludedFilesPage />` under the existing `ClientProvider` and `ConfigProvider` for the exclusions route. The page owns selection and exclusion request states, but leaves configuration loading/error/retry/empty messaging to the shell; the selector is disabled when there are no repositories. The Home link is ordinary browser navigation and accepts an explicit search destination if needed. The page does not handle route selection or history, and neither app mounting nor serving was changed.
+
+Verification completed: `make`, `make test` (Go with race detection, 72 legacy UI tests, 136 v2 tests), `npm run lint --prefix ui`, and Prettier on the new files passed. Browser layout and served-entry integration remain pending.
+
+### Next: AppShell / App (step 17)
+
+Start from `ui/excluded-files-page` if these changes are not yet in `main`. Replace the configuration JSON starter with the shell and mount `SearchPage` and `ExcludedFilesPage` on their respective routes. The shell owns configuration loading/error/retry/empty states; keep URL-driven searches owned by `useSearchUrlState`. Preserve ordinary link navigation and browser Back/Forward, including returning to a shareable search URL. Implement and test direct `/excluded_files.html` serving in Vite dev and the embedded production bundle (`AssetsV2` has no arbitrary SPA fallback). Preserve the title, favicon, `/open_search.xml` discovery and serving, and existing RPC/static handlers. Verify responsive and keyboard behavior, update `ui/README.md`, and keep the legacy production UI default unchanged.
 
 ## Verification and completion
 
