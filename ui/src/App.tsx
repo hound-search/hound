@@ -1,24 +1,25 @@
-import { toJsonString } from "@bufbuild/protobuf";
-import styles from "./App.module.scss";
-import { GetConfigResponseSchema } from "./gen/hound_pb";
-import { useConfig } from "./useConfig";
+import { AppShell } from "./app/AppShell";
+import { ExcludedFilesPage } from "./features/exclusions/ExcludedFilesPage";
+import { SearchPage } from "./features/search/SearchPage";
 
-function App() {
-    const { config } = useConfig();
+const homeHref = "/";
+const exclusionsHref = "/excluded_files.html";
+
+export default function App() {
+    // Each route loads its own document. The search feature owns history
+    // entries within the search document; the shell does not intercept links.
+    const isExclusions = window.location.pathname === exclusionsHref;
     return (
-        <>
-            <h1>Config</h1>
-            <div className={styles.label}>
-                <pre>
-                    {config === undefined
-                        ? null
-                        : toJsonString(GetConfigResponseSchema, config, {
-                              prettySpaces: 2,
-                          })}
-                </pre>
-            </div>
-        </>
+        <AppShell
+            isExclusions={isExclusions}
+            homeHref={homeHref}
+            exclusionsHref={exclusionsHref}
+        >
+            {isExclusions ? (
+                <ExcludedFilesPage homeHref={homeHref} />
+            ) : (
+                <SearchPage exclusionsHref={exclusionsHref} />
+            )}
+        </AppShell>
     );
 }
-
-export default App;

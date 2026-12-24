@@ -1,0 +1,15 @@
+:root {
+    color-scheme: light dark;
+    --text: #20212a;
+    --bg: #fff;
+    --border: #d3d3dc;
+    --mono: ui-monospace, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --text: #f3f4f6;
+        --bg: #16171d;
+        --border: #515360;
+    }
+}

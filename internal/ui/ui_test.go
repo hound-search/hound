@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -126,16 +127,46 @@ func TestAssetsV2Production(t *testing.T) {
 		t.Fatalf("AssetsV2 failed: %v", err)
 	}
 
-	t.Run("index", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "http://example.test/", nil)
+	for _, entry := range []struct{ name, path string }{
+		{"index", "/?q=shared"},
+		{"excluded_files", "/excluded_files.html"},
+	} {
+		t.Run(entry.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "http://example.test"+entry.path, nil)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
+				t.Fatalf("entry not served as HTML: %d %s", rec.Code, rec.Header().Get("Content-Type"))
+			}
+			body := rec.Body.String()
+			for _, want := range []string{`<div id="root">`, `href="/open_search.xml"`, `href="/favicon.svg"`} {
+				if !strings.Contains(body, want) {
+					t.Errorf("entry body missing %q", want)
+				}
+			}
+			for _, pattern := range []string{`src="(/[^"<>]+\.js)"`, `href="(/[^"<>]+\.css)"`} {
+				match := regexp.MustCompile(pattern).FindStringSubmatch(body)
+				if match == nil {
+					t.Errorf("entry missing bundled asset matching %q", pattern)
+					continue
+				}
+				req := httptest.NewRequest(http.MethodGet, "http://example.test"+match[1], nil)
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, req)
+				if rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+					t.Errorf("GET %s: status = %d, body length = %d", match[1], rec.Code, rec.Body.Len())
+				}
+			}
+		})
+	}
+
+	t.Run("not found", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "http://example.test/missing.js", nil)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
-
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
-		}
-		if !strings.Contains(rec.Body.String(), `<div id="root">`) {
-			t.Errorf("unexpected v2 index body:\n%s", rec.Body.String())
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusNotFound)
 		}
 	})
 
