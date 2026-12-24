@@ -3,7 +3,7 @@
 From the repository root, build and run the new UI with:
 
 ```sh
-make && bin/houndd --uiv2-dev
+make && bin/houndd --v2-ui --dev
 ```
 
 Run `make` before using npm commands in this directory. It installs dependencies,
@@ -84,7 +84,8 @@ and starts a fresh request. Both hooks require `ConfigProvider`.
 ```ts
 import { useSearchState, useSearchActions } from "./useSearch";
 
-const { status, results, stats, elapsedMs, error, pagination } = useSearchState();
+const { status, results, stats, elapsedMs, error, pagination } =
+    useSearchState();
 const { search, loadMore, cancel, clear } = useSearchActions();
 
 await search({ query: "example", repos: ["hound"], ignoreCase: true });
@@ -126,7 +127,8 @@ requests; late responses are ignored. Client replacement starts with idle state.
 ```ts
 import { useRepoExclusions } from "./useRepoExclusions";
 
-const { exclusions, isLoading, error, refresh } = useRepoExclusions(selectedRepo);
+const { exclusions, isLoading, error, refresh } =
+    useRepoExclusions(selectedRepo);
 ```
 
 The hook requires `HoundClientProvider` and fetches `GetExclusions` when a nonempty

@@ -66,7 +66,7 @@ func TestGetConfig(t *testing.T) {
 	s.cfg.Title = "Code Search"
 	s.ch = make(chan error, 1)
 	s.ch <- nil
-	if err := s.ServeWithIndex(idx, nil); err != nil {
+	if err := s.ServeWithIndex(idx, http.NotFoundHandler()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -141,7 +141,7 @@ func TestGetExclusions(t *testing.T) {
 	s := newTestServer(nil)
 	s.ch = make(chan error, 1)
 	s.ch <- nil
-	if err := s.ServeWithIndex(idx, nil); err != nil {
+	if err := s.ServeWithIndex(idx, http.NotFoundHandler()); err != nil {
 		t.Fatal(err)
 	}
 
