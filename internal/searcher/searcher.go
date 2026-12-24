@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kellegous/poop"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/hound-search/hound/internal/config"
 	"github.com/hound-search/hound/internal/index"
@@ -34,15 +35,6 @@ type Searcher struct {
 	shutdownRequested atomic.Bool
 	shutdownCh        chan empty
 	doneCh            chan empty
-}
-
-// Struct used to send the results from newSearcherConcurrent function.
-// This struct can either have a non-nil searcher or a non-nil error
-// depending on what newSearcher function returns.
-type searcherResult struct {
-	name     string
-	searcher *Searcher
-	err      error
 }
 
 type empty struct{}
@@ -333,31 +325,41 @@ func (b *Builder) Build() (map[string]*Searcher, map[string]error, error) {
 		vcsDirs.claim(cache.dir)
 	}
 
-	lim := makeLimiter(cfg.MaxConcurrentIndexers)
+	limit := cfg.MaxConcurrentIndexers
+	if limit < 0 || (limit == 0 && n > 0) {
+		return nil, nil, fmt.Errorf("max-concurrent-indexers must be positive: got %d", limit)
+	}
 
-	// Channel to receive the results from newSearcherConcurrent function.
-	resultCh := make(chan searcherResult, n)
+	// The group limits startup builds; the limiter is for later reindexing.
+	lim := makeLimiter(limit)
+	var group errgroup.Group
+	group.SetLimit(limit)
+	var resultsMu sync.Mutex
 
 	log.Printf("Building indexes for %d repositories...", n)
 
-	// Start new searchers for all repos in different go routines while
-	// respecting cfg.MaxConcurrentIndexers.
 	for name, repo := range cfg.Repos {
-		go newSearcherConcurrent(cfg.DbPath, name, repo, caches[name], refs, lim, b, resultCh)
-	}
+		group.Go(func() error {
+			b.start(name)
+			s, err := newSearcher(cfg.DbPath, name, repo, caches[name], refs, lim)
 
-	// Collect the results on resultCh channel for all repos.
-	for i := 0; i < n; i++ {
-		r := <-resultCh
-		b.finish(r.name, r.err == nil)
-		snap := b.Status()
-		if r.err != nil {
-			log.Printf("Failed to index %s (%d/%d, %.1f%%): %v", r.name, snap.Completed, snap.Total, snap.Percent, r.err)
-			errs[r.name] = r.err
-			continue
-		}
-		log.Printf("Indexed %s (%d/%d, %.1f%%)", r.name, snap.Completed, snap.Total, snap.Percent)
-		searchers[r.name] = r.searcher
+			resultsMu.Lock()
+			defer resultsMu.Unlock()
+			b.finish(name, err == nil)
+			snap := b.Status()
+			if err != nil {
+				log.Printf("Failed to index %s (%d/%d, %.1f%%): %v", name, snap.Completed, snap.Total, snap.Percent, err)
+				errs[name] = err
+			} else {
+				log.Printf("Indexed %s (%d/%d, %.1f%%)", name, snap.Completed, snap.Total, snap.Percent)
+				searchers[name] = s
+			}
+			// Repo failures are reported separately and do not stop the build.
+			return nil
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, nil, err
 	}
 
 	b.markReady()
@@ -544,30 +546,4 @@ func newSearcher(
 	}()
 
 	return s, nil
-}
-
-// This function is a wrapper around `newSearcher` function.
-// It respects the parameter `cfg.MaxConcurrentIndexers` while making the
-// creation of searchers for various repositories concurrent.
-func newSearcherConcurrent(
-	dbpath, name string,
-	repo *config.Repo,
-	cache repoCache,
-	refs *foundRefs,
-	lim limiter,
-	builder *Builder,
-	resultCh chan searcherResult) {
-
-	// acquire a token from the rate limiter
-	lim.Acquire()
-	defer lim.Release()
-
-	builder.start(name)
-
-	s, err := newSearcher(dbpath, name, repo, cache, refs, lim)
-	resultCh <- searcherResult{
-		name:     name,
-		searcher: s,
-		err:      err,
-	}
 }

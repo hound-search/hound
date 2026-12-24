@@ -3,7 +3,10 @@ package searcher
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/hound-search/hound/internal/config"
 )
@@ -40,7 +43,7 @@ func TestBuildUpdatesProgress(t *testing.T) {
 
 	cfg := &config.Config{
 		DbPath:                dbpath,
-		MaxConcurrentIndexers: 2,
+		MaxConcurrentIndexers: 1,
 		Repos: map[string]*config.Repo{
 			"one": localRepo(makeSrc("one")),
 			"two": localRepo(makeSrc("two")),
@@ -109,5 +112,77 @@ func TestBuildUpdatesProgress(t *testing.T) {
 	}
 	if len(snap.InProgress) != 0 {
 		t.Fatalf("in-progress should be empty after Build, got %v", snap.InProgress)
+	}
+}
+
+func TestBuildReportsProgressBeforeWorkersFinish(t *testing.T) {
+	// Hold one repo in newSearcher while the other fails before needing a
+	// cache lock. Neither repo needs network access or a symlink.
+	blocked := &config.Repo{Url: "missing-file-prefix", Vcs: "local"}
+	cfg := &config.Config{
+		DbPath:                t.TempDir(),
+		MaxConcurrentIndexers: 2,
+		Repos: map[string]*config.Repo{
+			"blocked": blocked,
+			"broken":  {Vcs: "no-such-vcs"},
+		},
+	}
+	builder := MakeAll(cfg)
+	done := make(chan struct{})
+	unlock := prepareCache(cfg.DbPath, blocked).lock()
+	t.Cleanup(func() {
+		unlock()
+		<-done
+	})
+	go func() {
+		defer close(done)
+		searchers, errs, err := builder.Build()
+		if err != nil || len(searchers) != 0 || len(errs) != 2 {
+			t.Errorf("Build returned %d searchers, repo errors %v, fatal error %v", len(searchers), errs, err)
+		}
+	}()
+
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		snap := builder.Status()
+		if snap.Failed == 1 && slices.Equal(snap.InProgress, []string{"blocked"}) {
+			if snap.Ready || snap.Completed != 1 {
+				t.Fatalf("unexpected live progress: %+v", snap)
+			}
+			return
+		}
+		select {
+		case <-tick.C:
+		case <-deadline.C:
+			t.Fatalf("timed out waiting for live progress: %+v", builder.Status())
+		}
+	}
+}
+
+func TestBuildWithNoRepos(t *testing.T) {
+	builder := MakeAll(&config.Config{DbPath: t.TempDir()})
+	searchers, errs, err := builder.Build()
+	if err != nil || searchers == nil || errs == nil || len(searchers) != 0 || len(errs) != 0 {
+		t.Fatalf("empty build returned (%v, %v, %v), want empty maps and no error", searchers, errs, err)
+	}
+	if snap := builder.Status(); !snap.Ready || snap.Percent != 100 {
+		t.Fatalf("unexpected empty build status: %+v", snap)
+	}
+}
+
+func TestBuildRejectsInvalidIndexerLimit(t *testing.T) {
+	for _, limit := range []int{0, -1} {
+		cfg := &config.Config{
+			DbPath:                t.TempDir(),
+			MaxConcurrentIndexers: limit,
+			Repos:                 map[string]*config.Repo{"broken": {Vcs: "no-such-vcs"}},
+		}
+		searchers, errs, err := MakeAll(cfg).Build()
+		if searchers != nil || errs != nil || err == nil || !strings.Contains(err.Error(), "max-concurrent-indexers") {
+			t.Errorf("limit %d: got (%v, %v, %v), want a fatal limit error", limit, searchers, errs, err)
+		}
 	}
 }
