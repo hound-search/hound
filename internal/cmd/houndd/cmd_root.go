@@ -41,6 +41,7 @@ type rootFlags struct {
 	ConfigPath string
 	Addr       string
 	Dev        bool
+	V2         bool
 	V2DevMode  devmode.Flag
 	Logging    logging.Flags
 }
@@ -62,10 +63,11 @@ func (f *rootFlags) Register(fs *pflag.FlagSet) {
 		"dev",
 		false,
 		"enable development mode")
+	fs.BoolVar(&f.V2, "uiv2", false, "serve the embedded v2 UI instead of the legacy UI")
 	fs.Var(
 		&f.V2DevMode,
 		"uiv2-dev",
-		"enable development mode for the v2 UI (temporary flag)")
+		"serve the v2 UI from Vite (for example, ui:5173)")
 }
 
 func makeRootCmd() *cobra.Command {
@@ -138,25 +140,23 @@ func runRoot(cmd *cobra.Command, flags *rootFlags) error {
 	}
 
 	var assets http.Handler
-	if flags.V2DevMode.IsEnabled() {
-		var err error
-		assets, err = flags.V2DevMode.GetAssets(
-			ctx,
-			flags.Addr,
-		).OrElse(ui.AssetsV2).Build()
-		if err != nil {
-			return poop.Chain(err)
-		}
-	} else if flags.Dev {
+	switch {
+	case flags.V2DevMode.IsEnabled():
+		assets, err = flags.V2DevMode.GetAssets(ctx, flags.Addr).Build()
+	case flags.V2:
+		assets, err = ui.AssetsV2()
+	case flags.Dev:
 		slog.Info("Starting webpack development server", "url", "http://localhost:6081")
 		webpack := exec.Command("./node_modules/.bin/webpack", "serve", "--mode", "development")
 		webpack.Dir = filepath.Join(basepath, "..", "..", "..")
 		webpack.Stdout = os.Stdout
 		webpack.Stderr = os.Stderr
-		err = webpack.Start()
-		if err != nil {
+		if err := webpack.Start(); err != nil {
 			slog.Error("Failed to start webpack development server", "error", err)
 		}
+	}
+	if err != nil {
+		return poop.Chain(err)
 	}
 
 	slog.Info("Running server", "url", "http://"+host)

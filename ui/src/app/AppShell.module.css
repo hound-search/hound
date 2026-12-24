@@ -1,0 +1,17 @@
+.shell {
+    max-inline-size: 75rem;
+    margin-inline: auto;
+    padding: clamp(1rem, 3vw, 2rem);
+    overflow-wrap: anywhere;
+}
+
+.title {
+    margin: 0 0 1rem;
+    font-size: clamp(1.5rem, 4vw, 2rem);
+    font-weight: 650;
+    line-height: 1.2;
+}
+
+.main {
+    min-inline-size: 0;
+}

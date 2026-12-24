@@ -112,15 +112,17 @@ func (s *Server) ServeWithIndex(
 	idx map[string]*searcher.Searcher,
 	assets http.Handler,
 ) error {
+	m := http.NewServeMux()
 	if assets == nil {
 		h, err := ui.Content(s.dev, s.cfg)
 		if err != nil {
 			return err
 		}
 		assets = h
+	} else {
+		// Serve the discovery document from the Hound origin in both v2 modes.
+		m.HandleFunc("GET /open_search.xml", ui.ServeOpenSearch)
 	}
-
-	m := http.NewServeMux()
 
 	m.Handle("/", assets)
 

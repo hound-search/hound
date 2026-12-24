@@ -1,0 +1,16 @@
+@import "./tokens.css";
+
+:root {
+    font: 100%/1.5 system-ui, "Segoe UI", sans-serif;
+    color: var(--text);
+    background: var(--bg);
+}
+
+body {
+    margin: 0;
+}
+
+:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
