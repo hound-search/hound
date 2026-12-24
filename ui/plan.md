@@ -545,6 +545,8 @@ Changed/added files:
 
 Verification completed: `make`, `make test` (Go with race detection, 72 legacy UI tests, 145 v2 tests), `npm run lint --prefix ui`, and Prettier on changed UI source passed. HTTP smoke checks against real embedded, Vite-proxied, and unflagged legacy servers verified both entry URLs, `/open_search.xml`, the favicon, and missing static assets. Headless Chromium checks with a local indexed fixture passed in both v2 modes: direct shared search, Enter submission and Back/Forward, keyboard Tab/focus and exclusions selection, cross-page Back/Forward, direct exclusions entry and Home, custom file/line/exclusion links, a 320px viewport without document overflow, keyboard horizontal scrolling of a long code line, light/dark backgrounds, and a non-animating loading spinner under reduced motion. These checks did not exercise browser-native OpenSearch registration or assistive technology.
 
+Follow-up verification: `make validate` passed end to end (Go race tests, 72 legacy UI tests, 145 v2 tests, Go lint with zero issues, and v2 lint).
+
 ### Next: parity review before any cutover
 
 Start from `ui/app-shell` if step 17 is not in `main`. Review the full behavioral checklist against a representative deployment (including real repository URL templates and large result sets), confirm browser-native OpenSearch and assistive-technology behavior, and assess whether the legacy advanced-field arrow shortcuts are still needed alongside native keyboard navigation. Keep the documented bounded pagination and stable initial result ordering unless explicitly revisiting those choices. Do not change the default UI or retire legacy assets as part of parity fixes; that is a separate explicit decision.
