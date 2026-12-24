@@ -1,10 +1,21 @@
 # Hound UI
 
-From the repository root, build and run the new UI with:
+From the repository root, build and run the embedded v2 UI with:
 
 ```sh
-make && bin/houndd --uiv2-dev
+make && bin/houndd --uiv2
 ```
+
+For Vite development, run `bin/houndd --uiv2-dev=ui:5173` from the repository
+root after building. Hound starts Vite and proxies its assets; open the Hound
+origin (by default `http://localhost:6080`), not the Vite port, for the same-origin
+RPCs and OpenSearch document. Without either v2 flag, Hound still serves the legacy UI.
+
+Both v2 modes serve search at `/` and the exclusions page at
+`/excluded_files.html`. Search submissions write shareable query parameters.
+The exclusions link and **Home** are ordinary links; use browser Back to return
+to the previous search URL, or use **Home** to start a fresh search. Both pages
+advertise OpenSearch at `/open_search.xml`.
 
 Run `make` before using npm commands in this directory. It installs dependencies,
 generates protobuf types, and builds the UI; standalone `npm run build` without

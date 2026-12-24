@@ -22,7 +22,7 @@ Paths in this document are relative to the repository root unless shown in the p
 
 ## Existing foundation: reuse it
 
-The app already mounts `ClientProvider`, `ConfigProvider`, and `SearchProvider` under StrictMode. `SearchPage` and `ExcludedFilesPage` are implemented and tested with those providers; `App.tsx` still displays configuration JSON until the shell wires in both pages.
+The app mounts `ClientProvider`, `ConfigProvider`, and `SearchProvider` under StrictMode. `App.tsx` selects `SearchPage` or `ExcludedFilesPage` within `AppShell`. The v2 preview works through Hound in both embedded and Vite modes; the unflagged production default is still legacy.
 
 - `useClient`: injectable typed Connect client; default origin is the browser origin.
 - `useConfig` / `useRepos`: shared configuration fetch, retry, title synchronization, repository lookup, and display names.
@@ -117,7 +117,7 @@ Agree these exports before parallel implementation; use generated message types 
 
 | Component | Responsibility and dependencies |
 | --- | --- |
-| `App` / `AppShell` | Page selection, shell layout, configuration loading/error/retry, navigation. |
+| `App` / `AppShell` — complete | Page selection, shell layout, configuration loading/error/retry/empty states, navigation, and served entries. |
 | `SearchPage` — complete | Connect URL lifecycle, form submission, search hooks, results, and statistics. |
 | `SearchForm` — complete | Query draft, native form submission, normalization, initial focus, and restoration. |
 | `AdvancedSearchFields` — complete | Controlled disclosure, include/exclude path fields, ignore case, literal mode, and repository selection. |
@@ -232,7 +232,7 @@ For sequential implementation, follow the order below. Build the smallest result
 | 14 | `SearchPage` — complete | See implementation handoff below; composed search UI and URL/history lifecycle. |
 | 15 | `ExcludedFilesTable` — complete | See implementation handoff below; semantic table and source links without a guessed revision. |
 | 16 | `ExcludedFilesPage` — complete | See implementation handoff below; single-repository selection, request states, and Home navigation. |
-| 17 | `AppShell` / `App` | Both pages, navigation, configuration states, and served-entry integration. |
+| 17 | `AppShell` / `App` — complete | See implementation handoff below; both pages, navigation, configuration states, and served-entry integration. |
 
 A minimal shell may be established earlier for development; finish its navigation and integration after the pages exist. `Icon` can be implemented when its first consumer needs it.
 
@@ -246,7 +246,7 @@ For every step:
 
 Keep RPC calls out of result components. Connect search actions and state through `SearchPage` and the existing store; connect exclusions through `ExcludedFilesPage` and its existing hook. Derive highlights from the submitted request throughout the tree.
 
-Next implement `AppShell` / `App` (step 17), mounting both pages and integrating navigation and served entries.
+Steps 1–17 are complete. Continue with the parity review described in the final handoff; keep legacy as the default until an explicit cutover.
 
 ## Implementation status and handoff
 
@@ -533,13 +533,27 @@ Integration contract: mount `<ExcludedFilesPage />` under the existing `ClientPr
 
 Verification completed: `make`, `make test` (Go with race detection, 72 legacy UI tests, 136 v2 tests), `npm run lint --prefix ui`, and Prettier on the new files passed. Browser layout and served-entry integration remain pending.
 
-### Next: AppShell / App (step 17)
+### Completed: AppShell / App (step 17)
 
-Start from `ui/excluded-files-page` if these changes are not yet in `main`. Replace the configuration JSON starter with the shell and mount `SearchPage` and `ExcludedFilesPage` on their respective routes. The shell owns configuration loading/error/retry/empty states; keep URL-driven searches owned by `useSearchUrlState`. Preserve ordinary link navigation and browser Back/Forward, including returning to a shareable search URL. Implement and test direct `/excluded_files.html` serving in Vite dev and the embedded production bundle (`AssetsV2` has no arbitrary SPA fallback). Preserve the title, favicon, `/open_search.xml` discovery and serving, and existing RPC/static handlers. Verify responsive and keyboard behavior, update `ui/README.md`, and keep the legacy production UI default unchanged.
+Changed/added files:
+
+- `ui/src/App.tsx` chooses the page by document pathname. `ui/src/app/AppShell.tsx` exports `AppShell({ isExclusions, homeHref, exclusionsHref, children })` and owns configuration loading, error/retry, and empty states. Before there are configured repositories it offers a link to the other page and does not mount either feature (no search or exclusions RPC). With usable config it renders the selected page and keeps it mounted during config refreshes that retain repositories. `ConfigProvider` still owns the document title; `main.tsx` still bootstraps the same providers under StrictMode.
+- `ui/src/app/AppShell.module.css`, `ui/src/styles/{global,tokens}.css`, and `ui/src/main.tsx` replace the unused starter Sass with scoped layout, light/dark document tokens, and focus styling. `ui/src/App.test.tsx` exercises both routes under the real providers with an injected client, including config retry, one URL-triggered search, and navigation with empty config.
+- `ui/{index.html,excluded_files.html,vite.config.ts}` define two Vite HTML entries that share the bootstrap and advertise the favicon and OpenSearch. Vite uses MPA mode and the built files are served directly by `AssetsV2`; there is no SPA catch-all. Ordinary links handle cross-page navigation. **Home** goes to `/`, while Back can return to the prior shareable URL. Within search, `useSearchUrlState` remains the sole owner of `popstate` and URL-triggered searches.
+- `internal/cmd/houndd/cmd_root.go` adds opt-in `--uiv2` for embedded assets. `--uiv2-dev=ui:5173` starts Vite and takes precedence over `--uiv2` if both are specified. Neither changes the unflagged legacy default. `internal/{ui/open_search.go,web/web.go}` serve the v2 OpenSearch description at the Hound origin in both modes without sending it through Vite or changing existing RPC/static routing. `internal/web/ui_test.go` covers embedded HTML entries, referenced assets, missing paths, OpenSearch XML, and RPC dispatch.
+- `ui/README.md` documents both launch modes and navigation; this plan records the handoff.
+
+Verification completed: `make`, `make test` (Go with race detection, 72 legacy UI tests, 145 v2 tests), `npm run lint --prefix ui`, and Prettier on changed UI source passed. HTTP smoke checks against real embedded, Vite-proxied, and unflagged legacy servers verified both entry URLs, `/open_search.xml`, the favicon, and missing static assets. Headless Chromium checks with a local indexed fixture passed in both v2 modes: direct shared search, Enter submission and Back/Forward, keyboard Tab/focus and exclusions selection, cross-page Back/Forward, direct exclusions entry and Home, custom file/line/exclusion links, a 320px viewport without document overflow, keyboard horizontal scrolling of a long code line, light/dark backgrounds, and a non-animating loading spinner under reduced motion. These checks did not exercise browser-native OpenSearch registration or assistive technology.
+
+Follow-up verification: `make validate` passed end to end (Go race tests, 72 legacy UI tests, 145 v2 tests, Go lint with zero issues, and v2 lint).
+
+### Next: parity review before any cutover
+
+Start from `ui/app-shell` if step 17 is not in `main`. Review the full behavioral checklist against a representative deployment (including real repository URL templates and large result sets), confirm browser-native OpenSearch and assistive-technology behavior, and assess whether the legacy advanced-field arrow shortcuts are still needed alongside native keyboard navigation. Keep the documented bounded pagination and stable initial result ordering unless explicitly revisiting those choices. Do not change the default UI or retire legacy assets as part of parity fixes; that is a separate explicit decision.
 
 ## Verification and completion
 
-Follow `ui/README.md`: run `make` at the repository root before standalone npm build commands; the build installs dependencies, generates types, and builds assets. Development entry: `make && bin/houndd --uiv2-dev`.
+Follow `ui/README.md`: run `make` at the repository root before standalone npm build commands; the build installs dependencies, generates types, and builds assets. Development: `make && bin/houndd --uiv2-dev=ui:5173`. Embedded preview: `make && bin/houndd --uiv2`.
 
 - Unit tests: URL round trips/normalization, match merging, regex segmentation, URL templates, ordering, duration/count formatting, expansion reducer.
 - Component/integration tests: injectable client through existing providers, form/URL restoration, status transitions, generated-file defaults, bulk toggles, pagination retry, configuration retry, exclusions selection races. Reuse existing store tests rather than duplicating implementation details.
