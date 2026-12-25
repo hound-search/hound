@@ -6,7 +6,7 @@ FE_PROTOS := \
 	ui/src/gen/hound_pb.ts
 
 SRCS := $(filter-out $(BE_PROTOS),$(patsubst ./%,%,$(shell find . -type f -name '*.go'))) $(BE_PROTOS)
-UI := $(shell find internal/ui/assets -type f)
+UI := $(shell find internal/ui/src internal/ui/static -type f)
 
 WEBPACK_ARGS := --mode production
 ifdef DEBUG
@@ -45,8 +45,6 @@ bin/hound: always-build Makefile $(SRCS)
 	go build -o $@ ./cmd/hound
 
 internal/ui/dist_v1/.build: node_modules/build $(UI) webpack.config.js
-	mkdir -p internal/ui/dist_v1
-	cp -r internal/ui/assets/* internal/ui/dist_v1
 	npx webpack $(WEBPACK_ARGS)
 	touch $@
 
@@ -71,7 +69,8 @@ lint: $(BE_PROTOS) $(ASSETS)
 fmt: fmt-go node_modules/build
 	./node_modules/.bin/prettier --write \
 		'ui/**/*.{js,jsx,ts,tsx,css,scss,html,json}' \
-		'internal/ui/assets/**/*.{js,jsx,css}'
+		'internal/ui/src/**/*.{js,jsx}' \
+		'internal/ui/static/**/*.css'
 
 fmt-go:
 	module=$$(go list -m) && \

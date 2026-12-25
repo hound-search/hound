@@ -46,7 +46,7 @@ func TestSearchRPC(t *testing.T) {
 	s.cfg.ResultLimit = 1
 	s.ch = make(chan error, 1)
 	s.ch <- nil
-	if err := s.ServeWithIndex(map[string]*searcher.Searcher{"example": repo}, nil); err != nil {
+	if err := s.ServeWithIndex(map[string]*searcher.Searcher{"example": repo}, http.NotFoundHandler()); err != nil {
 		t.Fatal(err)
 	}
 
