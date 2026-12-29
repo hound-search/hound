@@ -1,0 +1,50 @@
+.advanced,
+.panel:not([hidden]),
+.pathField {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+}
+
+.advanced {
+    gap: 0.75rem;
+}
+
+.panel:not([hidden]) {
+    gap: 0.75rem;
+}
+
+.pathField {
+    gap: 0.25rem;
+}
+
+.toggle {
+    justify-self: start;
+    max-width: 100%;
+    white-space: normal;
+}
+
+.pathInput {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+}
+
+.toggle,
+.pathInput {
+    padding: 0.25rem 0.625rem;
+    font: inherit;
+}
+
+.checkbox {
+    display: flex;
+    align-items: baseline;
+    gap: 0.375rem;
+}
+
+.toggle:focus-visible,
+.pathInput:focus-visible,
+.checkbox input:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+}

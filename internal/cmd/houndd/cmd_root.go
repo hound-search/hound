@@ -1,31 +1,30 @@
 package houndd
 
 import (
-	"log"
+	"context"
+	"log/slog"
+	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 
-	"github.com/hound-search/hound/internal/config"
-	"github.com/hound-search/hound/internal/searcher"
-	"github.com/hound-search/hound/internal/web"
+	"github.com/kellegous/glue/devmode"
 	"github.com/kellegous/poop"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+
+	"github.com/hound-search/hound/internal/cmd/internal"
+	"github.com/hound-search/hound/internal/cmd/internal/logging"
+	"github.com/hound-search/hound/internal/config"
+	"github.com/hound-search/hound/internal/searcher"
+	"github.com/hound-search/hound/internal/ui"
+	"github.com/hound-search/hound/internal/web"
 )
 
 const gracefulShutdownSignal = syscall.SIGTERM
 
-var (
-	info_log   *log.Logger
-	error_log  *log.Logger
-	_, b, _, _ = runtime.Caller(0)
-	basepath   = filepath.Dir(b)
-)
+const devModeDefault = "default"
 
 func Execute() {
 	if err := makeRootCmd().Execute(); err != nil {
@@ -36,10 +35,13 @@ func Execute() {
 type rootFlags struct {
 	ConfigPath string
 	Addr       string
-	Dev        bool
+	Dev        devMode
+	V2UI       bool
+	Logging    logging.Flags
 }
 
 func (f *rootFlags) Register(fs *pflag.FlagSet) {
+	f.Logging.Register(fs)
 	fs.StringVar(
 		&f.ConfigPath,
 		"conf",
@@ -51,14 +53,69 @@ func (f *rootFlags) Register(fs *pflag.FlagSet) {
 		":6080",
 		"address to listen on")
 	fs.BoolVar(
+		&f.V2UI,
+		"v2-ui",
+		false,
+		"enable the new V2 UI")
+	fs.Var(
 		&f.Dev,
 		"dev",
-		false,
 		"enable development mode")
+	fs.Lookup("dev").NoOptDefVal = devModeDefault
+}
+
+func (f *rootFlags) devMode() *devmode.Flag {
+	if f.Dev.useDefault {
+		if f.V2UI {
+			return &devmode.Flag{
+				Root: "./ui",
+				Port: 6081,
+			}
+		}
+
+		return &devmode.Flag{
+			Root: ".",
+			Port: 6081,
+		}
+	}
+
+	return &f.Dev.flag
+}
+
+type devMode struct {
+	flag       devmode.Flag
+	useDefault bool
+}
+
+func (d *devMode) Set(v string) error {
+	if v == devModeDefault {
+		d.useDefault = true
+		return nil
+	}
+
+	d.useDefault = false
+	return poop.Chain(d.flag.Set(v))
+}
+
+func (d *devMode) Type() string {
+	return d.flag.Type()
+}
+
+func (d *devMode) String() string {
+	if d.useDefault {
+		return devModeDefault
+	}
+	if d.flag.IsEnabled() {
+		return d.flag.String()
+	}
+	return "disabled"
 }
 
 func makeRootCmd() *cobra.Command {
-	var flags rootFlags
+	flags := rootFlags{
+		Logging: logging.DefaultFlags(),
+	}
+
 	cmd := &cobra.Command{
 		Use:   "houndd",
 		Short: "houndd is the Hound search daemon",
@@ -72,19 +129,29 @@ func makeRootCmd() *cobra.Command {
 	}
 
 	flags.Register(cmd.Flags())
-	cmd.AddCommand(makeVersionCmd())
+	cmd.AddCommand(internal.MakeVersionCmd())
 
 	return cmd
 }
 
-func runRoot(_ *cobra.Command, flags *rootFlags) error {
-	// TODO(kellegous): Fix this.
-	info_log = log.New(os.Stdout, "", log.LstdFlags)
-	error_log = log.New(os.Stderr, "", log.LstdFlags)
+func runRoot(cmd *cobra.Command, flags *rootFlags) error {
+	slog.SetDefault(flags.Logging.Logger())
+
+	ctx, cancel := context.WithCancel(cmd.Context())
+	defer cancel()
 
 	var cfg config.Config
-	if err := cfg.LoadFromFile(flags.ConfigPath); err != nil {
+	issues, err := cfg.LoadFromFile(flags.ConfigPath)
+	if err != nil {
 		return poop.Chain(err)
+	}
+
+	for _, issue := range issues {
+		slog.Warn("config warning",
+			slog.String("file", flags.ConfigPath),
+			slog.String("path", issue.Path),
+			slog.String("code", issue.Code.String()),
+			slog.String("message", issue.Message))
 	}
 
 	// Shared with the web server so indexing progress can be polled
@@ -92,44 +159,40 @@ func runRoot(_ *cobra.Command, flags *rootFlags) error {
 	builder := searcher.MakeAll(&cfg)
 
 	// Start the web server on a background routine.
-	ws := web.Start(&cfg, flags.Addr, flags.Dev, builder)
+	ws := web.Start(&cfg, flags.Addr, builder)
 
 	// It's not safe to be killed during makeSearchers, so register the
 	// shutdown signal here and defer processing it until we are ready.
 	shutdownCh := registerShutdownSignal()
 	idx, ok, err := makeSearchers(&cfg, builder)
 	if err != nil {
-		log.Panic(err)
+		return poop.Chain(err)
 	}
 	if !ok {
-		info_log.Println("Some repos failed to index, see output above")
+		slog.Warn("Some repositories failed to index")
 	} else {
-		info_log.Println("All indexes built!")
+		slog.Info("All indexes built")
 	}
 
-	handleShutdown(shutdownCh, idx)
+	handleShutdown(shutdownCh, cancel, idx)
 
 	host := flags.Addr
-	if strings.HasPrefix(host, ":") { //nolint
+	if strings.HasPrefix(host, ":") {
 		host = "localhost" + host
 	}
 
-	if flags.Dev {
-		info_log.Printf("[DEV] starting webpack-dev-server at localhost:6081...")
-		webpack := exec.Command("./node_modules/.bin/webpack", "serve", "--mode", "development")
-		webpack.Dir = filepath.Join(basepath, "..", "..", "..")
-		webpack.Stdout = os.Stdout
-		webpack.Stderr = os.Stderr
-		err = webpack.Start()
-		if err != nil {
-			error_log.Println(err)
-		}
+	assets, err := getAssets(ctx, &cfg, flags)
+	if err != nil {
+		return poop.Chain(err)
 	}
 
-	info_log.Printf("running server at http://%s\n", host)
+	slog.Info("Running server", "url", "http://"+host)
+	if mcp := cfg.MCP; mcp.IsEnabled() {
+		slog.Info("MCP endpoint available", "url", "http://"+host+mcp.Path)
+	}
 
 	// Fully enable the web server now that we have indexes
-	return poop.Chain(ws.ServeWithIndex(idx))
+	return poop.Chain(ws.ServeWithIndex(idx, assets))
 }
 
 func makeSearchers(cfg *config.Config, builder *searcher.Builder) (map[string]*searcher.Searcher, bool, error) {
@@ -148,7 +211,7 @@ func makeSearchers(cfg *config.Config, builder *searcher.Builder) (map[string]*s
 	if len(errs) > 0 {
 		// NOTE: This mutates the original config so the repos
 		// are not even seen by other code paths.
-		for name, _ := range errs { //nolint
+		for name := range errs {
 			delete(cfg.Repos, name)
 		}
 
@@ -158,10 +221,26 @@ func makeSearchers(cfg *config.Config, builder *searcher.Builder) (map[string]*s
 	return searchers, true, nil
 }
 
-func handleShutdown(shutdownCh <-chan os.Signal, searchers map[string]*searcher.Searcher) {
+func getAssets(
+	ctx context.Context,
+	cfg *config.Config,
+	flags *rootFlags,
+) (http.Handler, error) {
+	if flags.V2UI {
+		return ui.AssetsV2(ctx, flags.devMode(), cfg, flags.Addr)
+	}
+	return ui.AssetsV1(ctx, flags.devMode(), cfg, flags.Addr)
+}
+
+func handleShutdown(
+	shutdownCh <-chan os.Signal,
+	cancel context.CancelFunc,
+	searchers map[string]*searcher.Searcher,
+) {
 	go func() {
 		<-shutdownCh
-		info_log.Printf("Graceful shutdown requested...")
+		slog.Info("Graceful shutdown requested")
+		cancel()
 		for _, s := range searchers {
 			s.Stop()
 		}

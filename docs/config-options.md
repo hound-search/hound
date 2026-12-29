@@ -1,4 +1,5 @@
 - [ConfigOptions](#configoptions)
+  * [MCP options](#mcp-options)
   * [Git options](#git-options)
   * [SVN options](#svn-options)
   * [URL options](#url-options)
@@ -8,6 +9,9 @@
 
 # Config Options
 Most of Hound's behavior is defined by a single `config.json` configuration file. A list of its available options are provided below, along with their defaults.
+
+At startup, Hound logs warnings for unknown fields in the config, repository options, URL patterns, and MCP options. Each warning includes the config filename and a JSON Pointer identifying the ignored field. These warnings do not prevent startup. Global and repository `vcs-config` settings are checked against the selected VCS driver (Git by default). Unknown VCS names produce a warning and their settings are left unchecked. Warnings refer to the original fields before global settings are merged into repositories. Invalid JSON, incompatible value types, and other existing configuration errors still prevent loading.
+
 keys used in the config json file are the options,description provides details about keys.Default values gives idea about value which can be used for the option.
 
 
@@ -19,7 +23,28 @@ dbpath | Directory where Hound stores repository checkouts and search indexes. R
 title | Title used for the application | Hound
 url-pattern | composed of base url and anchor values in form of key value pairs | n/a
 vcs-config | holds the version control config, default VCS used in Hound is git.Other options for VCS are svn,mercurial,bitbucket,hg, etc.Refer to `config-example.json` to get the list of vcs and usage. Below tables provide detailed options list of each type of vcs | git
+mcp | configure a [Model Context Protocol](https://modelcontextprotocol.io) endpoint for AI agents; see [MCP options](#mcp-options) (unauthenticated; keep it on localhost or behind a proxy) | `null` (disabled)
 repos | holds the list of repos which are required to be indexed by Hound . Each Repo is added with reponame as a Json Key with options associated with repo as values similar to example provided in `config-example.json` | n/a
+
+## MCP Options
+
+Set `"mcp": true` in `config.json` to enable MCP at `/mcp`, or `"mcp": false` to disable it.
+To customize the endpoint, set `mcp` to an object:
+
+```json
+"mcp": {
+  "enabled": true,
+  "path": "/mcp"
+}
+```
+
+Omitting `mcp` or setting it to `null` disables MCP. An empty object (`"mcp": {}`) enables it with the defaults below.
+Replace the old `"enable-mcp": true` option with `"mcp": true` or an `mcp` object.
+
+Option | Description | Default
+:------ | :----- | :-----
+enabled | enable the MCP endpoint; set to `false` to disable it | `true`
+path | absolute URL path for the endpoint, such as `/mcp` or `/api/mcp`; must not include a query string or fragment. Use the same path in your MCP client's URL. | `/mcp`
 
 ## Git Options
 List of options associated with git vcs in repos
@@ -27,8 +52,10 @@ List of options associated with git vcs in repos
 GitOptions  | Description | Default Values
 :------ | :----- | :-----
 ms-between-poll | time interval to poll the repo url | 30s
-detect-ref    | used to determine branch |  master branch 
-ref | used to provide reference for the branch for repo| n/a
+detect-ref | use the remote's default branch | `false`
+ref | use an explicit Git ref, overriding `detect-ref` | `master` when present, otherwise the remote's default branch
+
+Hound stores Git repositories in a shallow bare cache and indexes committed files without checking them out. Checkout filters do not run: for example, Git LFS files are indexed as committed pointers. On upgrade, Hound clones into a new cache and reaps the old checkout during startup. A saved search index can still be reused if it matches the fetched revision. If fetching fails, Hound reports a startup error for that repository; the next start retries with the new cache layout.
 
 ## SVN Options
 

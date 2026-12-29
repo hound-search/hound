@@ -2,32 +2,103 @@ package web
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"time"
 
+	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/durationpb"
+
 	"github.com/hound-search/hound"
 	"github.com/hound-search/hound/houndconnect"
 	"github.com/hound-search/hound/internal/config"
+	"github.com/hound-search/hound/internal/index"
 	"github.com/hound-search/hound/internal/searcher"
-	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 type service struct {
 	idx map[string]*searcher.Searcher
+	cfg *config.Config
 }
 
 var _ houndconnect.HoundServiceHandler = (*service)(nil)
 
-func (s *service) GetRepos(
+func (s *service) GetConfig(
 	_ context.Context,
-	_ *hound.GetReposRequest,
-) (*hound.GetReposResponse, error) {
+	_ *hound.GetConfigRequest,
+) (*hound.GetConfigResponse, error) {
 	repos := make([]*hound.Repo, 0, len(s.idx))
 	for _, name := range slices.Sorted(maps.Keys(s.idx)) {
 		repos = append(repos, repoToProto(name, s.idx[name].Repo))
 	}
-	return &hound.GetReposResponse{Repos: repos}, nil
+	return &hound.GetConfigResponse{Title: s.cfg.Title, Repos: repos}, nil
+}
+
+func (s *service) GetExclusions(
+	_ context.Context,
+	req *hound.GetExclusionsRequest,
+) (*hound.GetExclusionsResponse, error) {
+	repo := req.GetRepo()
+	if repo == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "repo is required")
+	}
+
+	sch, ok := s.idx[repo]
+	if !ok {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Sprintf("repo %q not found", repo))
+	}
+
+	data, err := sch.ReadExcludedFiles()
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, "could not read repository exclusions")
+	}
+
+	var files []index.ExcludedFile
+	if err := json.Unmarshal(data, &files); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, "could not decode repository exclusions")
+	}
+
+	exclusions := make([]*hound.Exclusion, 0, len(files))
+	for _, file := range files {
+		exclusions = append(exclusions, excludedFileToRepo(&file))
+	}
+
+	return &hound.GetExclusionsResponse{
+		Exclusions: exclusions,
+	}, nil
+}
+
+func (s *service) Update(
+	_ context.Context,
+	req *hound.UpdateRequest,
+) (*hound.UpdateResponse, error) {
+	repos := req.GetRepos()
+	if len(repos) == 0 {
+		repos = slices.Sorted(maps.Keys(s.idx))
+	}
+
+	for _, repo := range repos {
+		if s.idx[repo] == nil {
+			return nil, connect.NewError(connect.CodeNotFound, fmt.Sprintf("repo %q not found", repo))
+		}
+	}
+
+	updated := make(map[string]bool, len(repos))
+	for _, repo := range repos {
+		if _, ok := updated[repo]; !ok {
+			updated[repo] = s.idx[repo].Update()
+		}
+	}
+	return &hound.UpdateResponse{Updated: updated}, nil
+}
+
+func excludedFileToRepo(file *index.ExcludedFile) *hound.Exclusion {
+	return &hound.Exclusion{
+		Filename: file.Filename,
+		Reason:   file.Reason,
+	}
 }
 
 func repoToProto(name string, r *config.Repo) *hound.Repo {

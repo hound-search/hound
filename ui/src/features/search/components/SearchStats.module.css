@@ -1,0 +1,39 @@
+.bar,
+.stats,
+.metric {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.bar {
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+}
+
+.stats {
+    gap: 0.25rem 1rem;
+    margin: 0;
+}
+
+.metric {
+    gap: 0 0.375rem;
+}
+
+.metric dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.exclusionsLink {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+}
+
+.exclusionsLink:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}

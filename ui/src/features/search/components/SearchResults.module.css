@@ -1,0 +1,19 @@
+.results,
+.groups {
+    min-width: 0;
+}
+
+.groups {
+    display: grid;
+    gap: 1.5rem;
+}
+
+.announcement {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

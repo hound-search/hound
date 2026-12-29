@@ -1,241 +1,208 @@
 package ui
 
 import (
-	"bytes"
-	"errors"
-	"fmt"
-	html_template "html/template"
-	"io"
-	"log"
+	"context"
+	"embed"
+	"io/fs"
+	"log/slog"
+	"net"
 	"net/http"
-	"path/filepath"
-	"runtime"
-	text_template "text/template"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"os/exec"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/kellegous/glue/devmode"
+	"github.com/kellegous/poop"
 
 	"github.com/hound-search/hound/internal/config"
 )
 
-// An http.Handler for the dev-mode case.
-type devHandler struct {
-	// A simple file server for serving non-template assets
-	http.Handler
+// content holds our static web server content.
+//
+//go:embed dist_v1
+var assetsFS embed.FS
 
-	// the collection of templated assets
-	content map[string]*content
+//go:embed dist_v2
+var v2Assets embed.FS
 
-	// the root asset dir
-	root string
-
-	// the config we are running on
-	cfg *config.Config
-}
-
-// An http.Handler for the prd-mode case.
-type prdHandler struct {
-	// The collection of templated assets w/ their templates pre-parsed
-	content map[string]*content
-
-	// The config object as a json string
-	cfgJson string
-
-	// the config we are running on
-	cfg *config.Config
-}
-
-func (h *devHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	p := r.URL.Path
-
-	// See if we have templated content for this path
-	cr := h.content[p]
-	if cr == nil {
-		// if not, serve up files
-		h.Handler.ServeHTTP(w, r)
-		return
-	}
-
-	// If so, render the HTML
-	w.Header().Set("Content-Type", "text/html;charset=utf-8")
-	if err := renderForDev(w, h.root, cr, h.cfg, r); err != nil {
-		log.Panic(err)
-	}
-}
-
-// Renders a templated asset in dev-mode. This simply embeds external script tags
-// for the source elements.
-func renderForDev(w io.Writer, root string, c *content, cfg *config.Config, r *http.Request) error {
-	var err error
-	// For more context, see: https://github.com/etsy/hound/issues/239
-	switch c.tplType {
-	case "html":
-		// Use html/template to parse the html template
-		c.tpl, err = html_template.ParseFiles(filepath.Join(root, c.template))
-		if err != nil {
-			return err
-		}
-	case "xml", "text":
-		// Use text/template to parse the xml or text templates
-		// We are using text/template here for parsing xml to keep things
-		// consistent with html/template parsing.
-		c.tpl, err = text_template.ParseFiles(filepath.Join(root, c.template))
-		if err != nil {
-			return err
-		}
-	default:
-		return errors.New("invalid tplType for content")
-	}
-
-	json, err := cfg.ToJsonString()
+func AssetsV2(
+	ctx context.Context,
+	dev *devmode.Flag,
+	cfg *config.Config,
+	addr string,
+) (http.Handler, error) {
+	cfgJSON, err := cfg.ToJsonString()
 	if err != nil {
-		return err
+		return nil, poop.Chain(err)
 	}
 
-	var buf bytes.Buffer
-	for _, path := range c.sources {
-		fmt.Fprintf(&buf, "<script src=\"http://localhost:6081/ui/%s\"></script>", path)
-	}
-
-	return c.tpl.Execute(w, map[string]interface{}{
-		"ReactVersion": ReactVersion,
-		"ReposAsJson":  json,
-		"Title":        cfg.Title,
-		"Source":       html_template.HTML(buf.String()),
-		"Host":         r.Host,
-	})
-}
-
-// Serve an asset over HTTP. This ensures we get proper support for range
-// requests and if-modified-since checks.
-func serveAsset(w http.ResponseWriter, r *http.Request, name string) {
-	n, err := AssetInfo(name)
+	a, err := dev.GetAssets(ctx, addr).
+		OrElse(embedAssetsV2).
+		Build()
 	if err != nil {
-		http.NotFound(w, r)
-		return
+		return nil, poop.Chain(err)
 	}
 
-	a, err := Asset(name)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-
-	http.ServeContent(w, r, n.Name(), n.ModTime(), bytes.NewReader(a))
+	return withTemplates(
+		map[string]http.Handler{
+			"/open_search.xml": openSearchXML(cfg, cfgJSON),
+		},
+		a,
+	), nil
 }
 
-func (h *prdHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	p := r.URL.Path
-
-	// see if we have a templated asset for this path
-	ct := h.content[p]
-	if ct != nil {
-		// if so, render it
-		if err := renderForPrd(w, ct, h.cfg, h.cfgJson, r); err != nil {
-			log.Panic(err)
-		}
-		return
-	}
-
-	// otherwise, we need to find the asset in the bundled asset
-	// data. Assets are relative to the asset directory, so we need
-	// to remove the leading '/' in the path.
-	serveAsset(w, r, p[1:])
-}
-
-// Renders a templated asset in prd-mode. This strategy will embed
-// the sources directly in a script tag on the templated page.
-func renderForPrd(w io.Writer, c *content, cfg *config.Config, cfgJson string, r *http.Request) error {
-	var buf bytes.Buffer
-	buf.WriteString("<script>")
-	for _, src := range c.sources {
-		a, err := Asset(src)
-		if err != nil {
-			return err
-		}
-		buf.Write(a)
-	}
-	buf.WriteString("</script>")
-
-	return c.tpl.Execute(w, map[string]interface{}{
-		"ReactVersion": ReactVersion,
-		"ReposAsJson":  cfgJson,
-		"Title":        cfg.Title,
-		"Source":       html_template.HTML(buf.String()),
-		"Host":         r.Host,
-	})
-}
-
-// Used for dev-mode only. Determime the asset directory where
-// we can find all our web files for direct serving.
-func assetDir() string {
-	_, file, _, _ := runtime.Caller(0)
-	dir, err := filepath.Abs(
-		filepath.Join(filepath.Dir(file), "assets"))
-	if err != nil {
-		log.Panic(err)
-	}
-	return dir
-}
-
-// Create an http.Handler for dev-mode.
-func newDevHandler(cfg *config.Config) (http.Handler, error) {
-	root := assetDir()
-	return &devHandler{
-		Handler: http.FileServer(http.Dir(root)),
-		content: contents,
-		root:    root,
-		cfg:     cfg,
-	}, nil
-}
-
-// Create an http.Handler for prd-mode.
-func newPrdHandler(cfg *config.Config) (http.Handler, error) {
-	for _, cnt := range contents {
-		a, err := Asset(cnt.template)
-		if err != nil {
-			return nil, err
-		}
-
-		// For more context, see: https://github.com/etsy/hound/issues/239
-		switch cnt.tplType {
-		case "html":
-			// Use html/template to parse the html template
-			cnt.tpl, err = html_template.New(cnt.template).Parse(string(a))
-			if err != nil {
-				return nil, err
-			}
-		case "xml", "text":
-			// Use text/template to parse the xml or text templates
-			// We are using text/template here for parsing xml to keep things
-			// consistent with html/template parsing.
-			cnt.tpl, err = text_template.New(cnt.template).Parse(string(a))
-			if err != nil {
-				return nil, err
-			}
-		default:
-			return nil, errors.New("invalid tplType for content")
-		}
-	}
-
-	json, err := cfg.ToJsonString()
+func embedAssetsV2() (http.Handler, error) {
+	s, err := fs.Sub(v2Assets, "dist_v2")
 	if err != nil {
 		return nil, err
 	}
-
-	return &prdHandler{
-		content: contents,
-		cfg:     cfg,
-		cfgJson: json,
-	}, nil
+	return http.FileServer(http.FS(s)), nil
 }
 
-// Create an http.Handler for serving the web assets. If dev is true,
-// the http.Handler that is returned will serve assets directly our of
-// the source directories making rapid web development possible. If dev
-// is false, the http.Handler will serve assets out of data embedded
-// in the executable.
-func Content(dev bool, cfg *config.Config) (http.Handler, error) {
-	if dev {
-		return newDevHandler(cfg)
+func AssetsV1(
+	ctx context.Context,
+	dev *devmode.Flag,
+	cfg *config.Config,
+	addr string,
+) (http.Handler, error) {
+	cfgJSON, err := cfg.ToJsonString()
+	if err != nil {
+		return nil, poop.Chain(err)
 	}
 
-	return newPrdHandler(cfg)
+	tpl := map[string]http.Handler{
+		"/":                    indexHTML(cfg, cfgJSON),
+		"/excluded_files.html": excludedFilesHTML(cfg, cfgJSON),
+		"/open_search.xml":     openSearchXML(cfg, cfgJSON),
+	}
+
+	if !dev.IsEnabled() {
+		a, err := embedAssetsV1()
+		if err != nil {
+			return nil, poop.Chain(err)
+		}
+		return withTemplates(tpl, a), nil
+	}
+
+	port := strconv.Itoa(dev.Port)
+	target := &url.URL{Scheme: "http", Host: "localhost:" + port}
+	slog.Info("Starting webpack development server", "url", target.String())
+
+	args := []string{
+		"serve",
+		"--mode", "development",
+		"--port", port,
+	}
+	if origins := allowedOriginsForAddr(addr); len(origins) > 0 {
+		args = append(args, "--allowed-origins-reset")
+		for _, origin := range origins {
+			args = append(args, "--allowed-origins", origin)
+		}
+	}
+
+	wp := exec.CommandContext(ctx, "./node_modules/.bin/webpack", args...)
+	wp.Dir = dev.Root
+	wp.Stdout = os.Stdout
+	wp.Stderr = os.Stderr
+	if err := wp.Start(); err != nil {
+		return nil, poop.Chain(err)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		err := wp.Wait()
+		done <- err
+		if err != nil && ctx.Err() == nil {
+			slog.Error("webpack development server exited", "error", err)
+		}
+	}()
+
+	if err := waitForWebpack(ctx, http.DefaultClient, target.String()+"/js/hound.js", done); err != nil {
+		return nil, poop.Chain(err)
+	}
+
+	return withTemplates(tpl, &httputil.ReverseProxy{
+		Rewrite: func(req *httputil.ProxyRequest) {
+			req.SetURL(target)
+		},
+	}), nil
+}
+
+func allowedOriginsForAddr(addr string) []string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil || port == "" {
+		return nil
+	}
+
+	origins := []string{
+		"http://localhost:" + port,
+		"http://127.0.0.1:" + port,
+		"http://[::1]:" + port,
+	}
+	if host != "" && host != "0.0.0.0" && host != "::" {
+		origin := "http://" + net.JoinHostPort(host, port)
+		if !slices.Contains(origins, origin) {
+			origins = append(origins, origin)
+		}
+	}
+	return origins
+}
+
+func waitForWebpack(
+	ctx context.Context,
+	client *http.Client,
+	probeURL string,
+	done <-chan error,
+) error {
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return poop.Chain(ctx.Err())
+		case err := <-done:
+			if err != nil {
+				return poop.Chain(err)
+			}
+			return poop.New("webpack development server exited unexpectedly")
+		default:
+		}
+
+		req, err := http.NewRequestWithContext(ctx, http.MethodHead, probeURL, nil)
+		if err != nil {
+			return poop.Chain(err)
+		}
+
+		res, err := client.Do(req)
+		if err == nil {
+			_ = res.Body.Close()
+			if res.StatusCode == http.StatusOK {
+				return nil
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+			return poop.Chain(ctx.Err())
+		case err := <-done:
+			if err != nil {
+				return poop.Chain(err)
+			}
+			return poop.New("webpack development server exited unexpectedly")
+		case <-ticker.C:
+		}
+	}
+}
+
+func embedAssetsV1() (http.Handler, error) {
+	s, err := fs.Sub(assetsFS, "dist_v1")
+	if err != nil {
+		return nil, err
+	}
+	return http.FileServer(http.FS(s)), nil
 }

@@ -1,0 +1,32 @@
+.status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.message {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.spinner {
+    flex: none;
+    box-sizing: border-box;
+    width: 0.875em;
+    height: 0.875em;
+    border: 2px solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .spinner {
+        animation: spin 0.8s linear infinite;
+    }
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(1turn);
+    }
+}

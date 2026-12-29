@@ -1,6 +1,7 @@
 package searcher
 
 import (
+	"context"
 	"crypto/sha1"
 	"encoding/hex"
 	"fmt"
@@ -10,11 +11,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/kellegous/poop"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/hound-search/hound/internal/config"
 	"github.com/hound-search/hound/internal/index"
-	"github.com/hound-search/hound/internal/vcs"
 )
 
 type Searcher struct {
@@ -28,18 +32,9 @@ type Searcher struct {
 	// update at a time.
 	updateCh chan time.Time
 
-	shutdownRequested bool
+	shutdownRequested atomic.Bool
 	shutdownCh        chan empty
 	doneCh            chan empty
-}
-
-// Struct used to send the results from newSearcherConcurrent function.
-// This struct can either have a non-nil searcher or a non-nil error
-// depending on what newSearcher function returns.
-type searcherResult struct {
-	name     string
-	searcher *Searcher
-	err      error
 }
 
 type empty struct{}
@@ -67,28 +62,18 @@ func (l limiter) Release() {
 	<-l
 }
 
-/**
- * Find an Index ref for the repo url and rev, returns nil if no such
- * ref exists.
- */
-func (r *foundRefs) find(url, rev string) *index.IndexRef {
+// Claim an index for exclusive reuse by one searcher, or return nil if no
+// unclaimed index matches the repository URL and revision.
+func (r *foundRefs) claim(url, rev string) *index.IndexRef {
+	r.lock.Lock()
+	defer r.lock.Unlock()
 	for _, ref := range r.refs {
-		if ref.Url == url && ref.Rev == rev {
+		if !r.claimed[ref] && ref.Url == url && ref.Rev == rev {
+			r.claimed[ref] = true
 			return ref
 		}
 	}
 	return nil
-}
-
-/**
- * Claim a ref for reuse. This ensures they ref will not be garbage
- * collected at the end of startup.
- */
-func (r *foundRefs) claim(ref *index.IndexRef) {
-	r.lock.Lock()
-	defer r.lock.Unlock()
-
-	r.claimed[ref] = true
 }
 
 /**
@@ -128,20 +113,59 @@ func (s *Searcher) swapIndexes(idx *index.Index) error {
 //
 // TODO(knorton): pat should really just be a part of SearchOptions
 func (s *Searcher) Search(pat string, opt *index.SearchOptions) (*index.SearchResponse, error) {
+	return s.SearchContext(context.Background(), pat, opt)
+}
+
+// SearchContext searches the current index and checks for cancellation during the scan.
+func (s *Searcher) SearchContext(ctx context.Context, pat string, opt *index.SearchOptions) (*index.SearchResponse, error) {
 	s.lck.RLock()
 	defer s.lck.RUnlock()
-	return s.idx.Search(pat, opt)
+	return s.idx.SearchContext(ctx, pat, opt)
+}
+
+// Rev returns the revision the current index was built from.
+func (s *Searcher) Rev() string {
+	s.lck.RLock()
+	defer s.lck.RUnlock()
+	return s.idx.Ref.Rev
+}
+
+// IndexedAt returns when the current index was built.
+func (s *Searcher) IndexedAt() time.Time {
+	s.lck.RLock()
+	defer s.lck.RUnlock()
+	return s.idx.Ref.Time
+}
+
+// Files returns the names of every file in the current index.
+func (s *Searcher) Files() []string {
+	s.lck.RLock()
+	defer s.lck.RUnlock()
+	return s.idx.Files()
+}
+
+// ReadFile returns an indexed file's contents as of the current index.
+func (s *Searcher) ReadFile(name string) ([]byte, error) {
+	s.lck.RLock()
+	defer s.lck.RUnlock()
+	return s.idx.ReadFile(name)
 }
 
 // Get the excluded files as a JSON string. This is only used for returning
 // the data directly to clients (thus JSON).
 func (s *Searcher) GetExcludedFiles() string {
-	path := filepath.Join(s.idx.GetDir(), "excluded_files.json")
-	dat, err := os.ReadFile(path)
+	dat, err := s.ReadExcludedFiles()
 	if err != nil {
 		log.Printf("Couldn't read excluded_files.json %v\n", err)
 	}
 	return string(dat)
+}
+
+// ReadExcludedFiles reads the exclusions recorded for the active index.
+func (s *Searcher) ReadExcludedFiles() ([]byte, error) {
+	s.lck.RLock()
+	defer s.lck.RUnlock()
+	return os.ReadFile(filepath.Join(s.idx.GetDir(), "excluded_files.json"))
 }
 
 // Triggers an immediate poll of the repository.
@@ -162,11 +186,24 @@ func (s *Searcher) Update() bool {
 
 // Shut down the searcher cleanly, waiting for any indexing operations to complete.
 func (s *Searcher) Stop() {
+	// The update loop may be awake for another reason (a poll or a pushed
+	// update) when it reads this flag, so it has to be atomic.
+	s.shutdownRequested.Store(true)
 	select {
 	case s.shutdownCh <- empty{}:
-		s.shutdownRequested = true
 	default:
 	}
+}
+
+// Close stops the searcher and releases its index. Use it where a searcher
+// is created directly (tests, embedders) and its files must be released,
+// e.g. before removing the dbpath.
+func (s *Searcher) Close() error {
+	s.Stop()
+	s.Wait()
+	s.lck.Lock()
+	defer s.lck.Unlock()
+	return s.idx.Close()
 }
 
 // Blocks until the searcher's associated goroutine is stopped.
@@ -235,28 +272,6 @@ func findExistingRefs(dbpath string) (*foundRefs, error) {
 	}, nil
 }
 
-// Open an index at the given path. If the idxDir is already present, it will
-// simply open and use that index. If, however, the idxDir does not exist a new
-// one will be built.
-func buildAndOpenIndex(
-	opt *index.IndexOptions,
-	dbpath,
-	vcsDir,
-	idxDir,
-	url,
-	rev string) (*index.Index, error) {
-	if _, err := os.Stat(idxDir); err != nil {
-		r, err := index.Build(opt, idxDir, vcsDir, url, rev)
-		if err != nil {
-			return nil, err
-		}
-
-		return r.Open()
-	}
-
-	return index.Open(idxDir)
-}
-
 // Simply prints out statistics about the heap. When hound rebuilds a new
 // index it will expand the heap with a decent amount of garbage. This is
 // helpful to ensure the heap growth looks sane.
@@ -272,13 +287,8 @@ func reportOnMemory() {
 // Utility function for producing a hex encoded sha1 hash for a string.
 func hashFor(name string) string {
 	h := sha1.New()
-	h.Write([]byte(name)) //nolint
+	_, _ = h.Write([]byte(name))
 	return hex.EncodeToString(h.Sum(nil))
-}
-
-// Create a normalized name for the vcs directory of this repo.
-func vcsDirFor(repo *config.Repo) string {
-	return fmt.Sprintf("vcs-%s", hashFor(repo.Url))
 }
 
 // Build makes a searcher for each repo in the Config. This function kind of has
@@ -304,37 +314,61 @@ func (b *Builder) Build() (map[string]*Searcher, map[string]error, error) {
 		return nil, nil, err
 	}
 
-	lim := makeLimiter(cfg.MaxConcurrentIndexers)
+	vcsDirs, err := findExistingVCSDirs(cfg.DbPath)
+	if err != nil {
+		return nil, nil, poop.Chain(err)
+	}
+	caches := make(map[string]repoCache, n)
+	for name, repo := range cfg.Repos {
+		cache := prepareCache(cfg.DbPath, repo)
+		caches[name] = cache
+		vcsDirs.claim(cache.dir)
+	}
 
-	// Channel to receive the results from newSearcherConcurrent function.
-	resultCh := make(chan searcherResult, n)
+	limit := cfg.MaxConcurrentIndexers
+	if limit < 0 || (limit == 0 && n > 0) {
+		return nil, nil, fmt.Errorf("max-concurrent-indexers must be positive: got %d", limit)
+	}
+
+	// The group limits startup builds; the limiter is for later reindexing.
+	lim := makeLimiter(limit)
+	var group errgroup.Group
+	group.SetLimit(limit)
+	var resultsMu sync.Mutex
 
 	log.Printf("Building indexes for %d repositories...", n)
 
-	// Start new searchers for all repos in different go routines while
-	// respecting cfg.MaxConcurrentIndexers.
 	for name, repo := range cfg.Repos {
-		go newSearcherConcurrent(cfg.DbPath, name, repo, refs, lim, b, resultCh)
-	}
+		group.Go(func() error {
+			b.start(name)
+			s, err := newSearcher(cfg.DbPath, name, repo, caches[name], refs, lim)
 
-	// Collect the results on resultCh channel for all repos.
-	for i := 0; i < n; i++ {
-		r := <-resultCh
-		b.finish(r.name, r.err == nil)
-		snap := b.Status()
-		if r.err != nil {
-			log.Printf("Failed to index %s (%d/%d, %.1f%%): %v", r.name, snap.Completed, snap.Total, snap.Percent, r.err)
-			errs[r.name] = r.err
-			continue
-		}
-		log.Printf("Indexed %s (%d/%d, %.1f%%)", r.name, snap.Completed, snap.Total, snap.Percent)
-		searchers[r.name] = r.searcher
+			resultsMu.Lock()
+			defer resultsMu.Unlock()
+			b.finish(name, err == nil)
+			snap := b.Status()
+			if err != nil {
+				log.Printf("Failed to index %s (%d/%d, %.1f%%): %v", name, snap.Completed, snap.Total, snap.Percent, err)
+				errs[name] = err
+			} else {
+				log.Printf("Indexed %s (%d/%d, %.1f%%)", name, snap.Completed, snap.Total, snap.Percent)
+				searchers[name] = s
+			}
+			// Repo failures are reported separately and do not stop the build.
+			return nil
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, nil, err
 	}
 
 	b.markReady()
 
 	if err := refs.removeUnclaimed(); err != nil {
 		return nil, nil, err
+	}
+	if err := vcsDirs.removeUnclaimed(); err != nil {
+		return nil, nil, poop.Chain(err)
 	}
 
 	// after all the repos are in good shape, we start their polling
@@ -348,9 +382,9 @@ func (b *Builder) Build() (map[string]*Searcher, map[string]error, error) {
 // Creates a new Searcher that is available for searches as soon as this returns.
 // This will pull or clone the target repo and start watching the repo for changes.
 func New(dbpath, name string, repo *config.Repo) (*Searcher, error) {
-	s, err := newSearcher(dbpath, name, repo, &foundRefs{}, makeLimiter(1))
+	s, err := newSearcher(dbpath, name, repo, prepareCache(dbpath, repo), &foundRefs{}, makeLimiter(1))
 	if err != nil {
-		return nil, err
+		return nil, poop.Chain(err)
 	}
 
 	s.begin()
@@ -361,20 +395,17 @@ func New(dbpath, name string, repo *config.Repo) (*Searcher, error) {
 // Update the vcs and reindex the given repo.
 func updateAndReindex(
 	s *Searcher,
-	dbpath,
-	vcsDir,
-	name,
-	rev string,
-	wd *vcs.WorkDir,
-	opt *index.IndexOptions,
+	dbpath, name, rev string,
+	cache repoCache,
 	lim limiter) (string, bool) {
 
 	// acquire a token from the rate limiter
 	lim.Acquire()
 	defer lim.Release()
 
+	defer cache.lock()()
 	repo := s.Repo
-	newRev, err := wd.PullOrClone(vcsDir, repo.Url)
+	newRev, err := cache.wd.PullOrClone(cache.dir, repo.Url)
 
 	if err != nil {
 		log.Printf("vcs pull error (%s - %s): %s", name, repo.Url, err)
@@ -386,13 +417,7 @@ func updateAndReindex(
 	}
 
 	log.Printf("Rebuilding %s for %s", name, newRev)
-	idx, err := buildAndOpenIndex(
-		opt,
-		dbpath,
-		vcsDir,
-		nextIndexDir(dbpath),
-		repo.Url,
-		newRev)
+	idx, err := buildRepoIndex(dbpath, repo, cache, newRev)
 	if err != nil {
 		log.Printf("failed index build (%s): %s", name, err)
 		return rev, false
@@ -409,60 +434,65 @@ func updateAndReindex(
 	return newRev, true
 }
 
-// Creates a new Searcher that is capable of re-claiming an existing index directory
-// from a set of existing manifests.
+func buildRepoIndex(dbpath string, repo *config.Repo, cache repoCache, rev string) (*index.Index, error) {
+	autoFiles := repo.AutoGeneratedFiles
+	if len(autoFiles) == 0 {
+		var err error
+		autoFiles, err = cache.wd.AutoGeneratedFiles(cache.dir, rev)
+		if err != nil {
+			// Attribute detection has historically been best-effort.
+			log.Printf("Could not determine generated files for %s at %s: %v", cache.dir, rev, err)
+		}
+	}
+	opt := &index.IndexOptions{
+		ExcludeDotFiles:    repo.ExcludeDotFiles,
+		SpecialFiles:       cache.wd.SpecialFiles(),
+		AutoGeneratedFiles: autoFiles,
+	}
+	idxDir := nextIndexDir(dbpath)
+	if err := os.Mkdir(idxDir, 0o755); err != nil {
+		return nil, poop.Chain(err)
+	}
+	ref, err := index.Build(opt, idxDir, cache.wd.Walk(cache.dir, rev), repo.Url, rev)
+	if err != nil {
+		if cleanupErr := os.RemoveAll(idxDir); cleanupErr != nil {
+			log.Printf("Failed to remove partial index %s: %v", idxDir, cleanupErr)
+		}
+		return nil, poop.Chain(err)
+	}
+	idx, err := ref.Open()
+	return idx, poop.Chain(err)
+}
+
+func openRepoIndex(dbpath string, repo *config.Repo, cache repoCache, refs *foundRefs) (*index.Index, error) {
+	rev, err := cache.wd.PullOrClone(cache.dir, repo.Url)
+	if err != nil {
+		return nil, poop.Chain(err)
+	}
+	if ref := refs.claim(repo.Url, rev); ref != nil {
+		idx, err := ref.Open()
+		return idx, poop.Chain(err)
+	}
+	return buildRepoIndex(dbpath, repo, cache, rev)
+}
+
 func newSearcher(
 	dbpath, name string,
 	repo *config.Repo,
+	cache repoCache,
 	refs *foundRefs,
 	lim limiter) (*Searcher, error) {
-
-	vcsDir := filepath.Join(dbpath, vcsDirFor(repo))
-
 	log.Printf("Searcher started for %s", name)
+	if cache.err != nil {
+		return nil, poop.Chain(cache.err)
+	}
+	defer cache.lock()()
 
-	wd, err := vcs.New(repo.Vcs, repo.VcsConfig())
+	idx, err := openRepoIndex(dbpath, repo, cache, refs)
 	if err != nil {
-		return nil, err
+		return nil, poop.Chain(err)
 	}
-
-	rev, err := wd.PullOrClone(vcsDir, repo.Url)
-	if err != nil {
-		return nil, err
-	}
-
-	var autoFiles []string
-	if len(repo.AutoGeneratedFiles) > 0 {
-		autoFiles = repo.AutoGeneratedFiles
-	} else {
-		autoFiles = wd.AutoGeneratedFiles(vcsDir)
-	}
-
-	opt := &index.IndexOptions{
-		ExcludeDotFiles:    repo.ExcludeDotFiles,
-		SpecialFiles:       wd.SpecialFiles(),
-		AutoGeneratedFiles: autoFiles,
-	}
-
-	var idxDir string
-	ref := refs.find(repo.Url, rev)
-	if ref == nil {
-		idxDir = nextIndexDir(dbpath)
-	} else {
-		idxDir = ref.Dir()
-		refs.claim(ref)
-	}
-
-	idx, err := buildAndOpenIndex(
-		opt,
-		dbpath,
-		vcsDir,
-		idxDir,
-		repo.Url,
-		rev)
-	if err != nil {
-		return nil, err
-	}
+	rev := idx.Ref.Rev
 
 	s := &Searcher{
 		idx:        idx,
@@ -492,13 +522,13 @@ func newSearcher(
 			// Wait for a signal to proceed
 			s.waitForUpdate(delay)
 
-			if s.shutdownRequested {
+			if s.shutdownRequested.Load() {
 				s.completeShutdown()
 				return
 			}
 
 			// attempt to update and reindex this searcher
-			newRev, ok := updateAndReindex(s, dbpath, vcsDir, name, rev, wd, opt, lim)
+			newRev, ok := updateAndReindex(s, dbpath, name, rev, cache, lim)
 			if !ok {
 				continue
 			}
@@ -516,36 +546,4 @@ func newSearcher(
 	}()
 
 	return s, nil
-}
-
-// This function is a wrapper around `newSearcher` function.
-// It respects the parameter `cfg.MaxConcurrentIndexers` while making the
-// creation of searchers for various repositories concurrent.
-func newSearcherConcurrent(
-	dbpath, name string,
-	repo *config.Repo,
-	refs *foundRefs,
-	lim limiter,
-	builder *Builder,
-	resultCh chan searcherResult) {
-
-	// acquire a token from the rate limiter
-	lim.Acquire()
-	defer lim.Release()
-
-	builder.start(name)
-
-	s, err := newSearcher(dbpath, name, repo, refs, lim)
-	if err != nil {
-		resultCh <- searcherResult{
-			name: name,
-			err:  err,
-		}
-		return
-	}
-
-	resultCh <- searcherResult{
-		name:     name,
-		searcher: s,
-	}
 }

@@ -1,10 +1,13 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+
+	"github.com/kellegous/poop"
 )
 
 const (
@@ -66,6 +69,7 @@ type Config struct {
 	HealthCheckURI        string                    `json:"health-check-uri"`
 	VCSConfigMessages     map[string]*SecretMessage `json:"vcs-config"`
 	ResultLimit           int                       `json:"result-limit"`
+	MCP                   *MCP                      `json:"mcp"`
 }
 
 // SecretMessage is just like json.RawMessage but it will not
@@ -182,24 +186,30 @@ func mergeVCSConfigs(cfg *Config) error {
 			return err
 		}
 
-		repoMessage := SecretMessage(repoBytes)
-		repo.VcsConfigMessage = &repoMessage
+		repo.VcsConfigMessage = new(SecretMessage(repoBytes))
 	}
 
 	return nil
 }
 
-func (c *Config) LoadFromFile(filename string) error {
-	r, err := os.Open(filename)
+// LoadFromFile loads and initializes the config, returning advisory issues
+// separately from errors that prevent loading.
+func (c *Config) LoadFromFile(filename string) ([]Issue, error) {
+	data, err := os.ReadFile(filename)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer func() { _ = r.Close() }()
-
-	if err := json.NewDecoder(r).Decode(c); err != nil {
-		return err
+	if err := json.NewDecoder(bytes.NewReader(data)).Decode(c); err != nil {
+		return nil, err
 	}
+	warnings, err := configIssues(data, c)
+	if err != nil {
+		return nil, err
+	}
+	return warnings, c.initialize(filename)
+}
 
+func (c *Config) initialize(filename string) error {
 	if c.Title == "" {
 		c.Title = defaultTitle
 	}
@@ -214,6 +224,10 @@ func (c *Config) LoadFromFile(filename string) error {
 			return err
 		}
 		c.DbPath = path
+	}
+
+	if err := c.MCP.validate(); err != nil {
+		return poop.Chain(err)
 	}
 
 	for _, repo := range c.Repos {

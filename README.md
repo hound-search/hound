@@ -47,13 +47,27 @@ A complete list of available config options can be found [here](docs/config-opti
 3. Run the Hound server with `houndd` in the same directory as your `config.json`. You should see output similar to:
 
 ```
-2015/03/13 09:07:42 Searcher started for statsd
-2015/03/13 09:07:42 Searcher started for Hound
-2015/03/13 09:07:42 All indexes built!
-2015/03/13 09:07:42 running server at http://localhost:6080
+time=... level=INFO msg="Searcher started for statsd"
+time=... level=INFO msg="Searcher started for Hound"
+time=... level=INFO msg="All indexes built"
+time=... level=INFO msg="Running server" url=http://localhost:6080
 ```
 
 4. By default, hound hosts a web ui at http://localhost:6080 . Open it in your browser, and start searching.
+
+`houndd` writes text logs to stderr by default. Text logs are colorized only
+when the selected log stream is a terminal. Logging can be configured with:
+
+| Flag | Default | Values |
+| --- | --- | --- |
+| `--log.level` | `info` | `debug`, `info`, `warn`, `error` |
+| `--log.format` | `text` | `text`, `json` |
+| `--log.to` | `stderr` | `stdout`, `stderr` |
+
+For example, `houndd --log.format=json --log.to=stdout --log.level=warn` emits
+warnings and errors as JSON to stdout. Existing standard-library `log` calls
+are routed through the same handler at info level. Development subprocess
+output continues to use its own stdout and stderr streams.
 
 ### Using Docker (1.14+)
 
@@ -103,6 +117,39 @@ docker stop hound
 
 There are no special flags to run Hound in production. You can use the `--addr=:6880` flag to control the port to which the server binds.
 Currently, Hound does not support TLS as most users simply run Hound behind either Apache or nginx. However, we are open to contributions to add TLS support.
+
+## Using Hound from an AI agent (MCP)
+
+Set `"mcp": true` in `config.json` to make `houndd` serve a [Model Context Protocol](https://modelcontextprotocol.io)
+endpoint at `/mcp` (streamable HTTP). To customize the endpoint, use an object:
+
+```json
+"mcp": {
+  "enabled": true,
+  "path": "/mcp"
+}
+```
+
+MCP is disabled when `mcp` is omitted, `null`, or `false`. An empty object (`"mcp": {}`) enables it at `/mcp`;
+`enabled` defaults to `true` and `path` defaults to `/mcp`. Set `enabled` to `false` to disable it.
+The path must be an absolute URL path, such as `/api/mcp`, without a query string or fragment.
+Replace the old `"enable-mcp": true` option with `"mcp": true` or an `mcp` object. If you customize `path`, use that path in your agent's URL below.
+
+Like the rest of Hound it has no authentication, so keep it on localhost or behind
+your proxy. It exposes five tools: `search` (regex search with context, filtered by repos and paths), `list_repos`,
+`list_files`, `read_file` and `reindex`. Every tool returns structured content with a declared output schema.
+
+Register it with your agent, for example in Claude Code:
+
+```
+claude mcp add --transport http hound http://localhost:6080/mcp
+```
+
+or in any client that takes a JSON MCP config:
+
+```json
+{ "mcpServers": { "hound": { "type": "http", "url": "http://localhost:6080/mcp" } } }
+```
 
 ## Why Another Code Search Tool?
 

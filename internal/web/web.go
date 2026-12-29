@@ -9,11 +9,12 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+
 	"github.com/hound-search/hound/houndconnect"
 	"github.com/hound-search/hound/internal/api"
 	"github.com/hound-search/hound/internal/config"
+	"github.com/hound-search/hound/internal/mcpserver"
 	"github.com/hound-search/hound/internal/searcher"
-	"github.com/hound-search/hound/internal/ui"
 )
 
 // StatusPath is where indexing progress is reported as JSON. Unlike
@@ -28,7 +29,6 @@ const StatusPath = "/api/v1/status"
 // then transition to all traffic afterwards.
 type Server struct {
 	cfg    *config.Config
-	dev    bool
 	ch     chan error
 	status func() *searcher.Status
 
@@ -87,12 +87,11 @@ func (s *Server) serveWith(m *http.ServeMux) {
 // 503 on every other request until ServeWithIndex is called to begin serving
 // search traffic with the given searchers. builder, if non-nil, backs StatusPath
 // and is shared with the code building the indexes.
-func Start(cfg *config.Config, addr string, dev bool, builder *searcher.Builder) *Server {
+func Start(cfg *config.Config, addr string, builder *searcher.Builder) *Server {
 	ch := make(chan error)
 
 	s := &Server{
 		cfg:    cfg,
-		dev:    dev,
 		ch:     ch,
 		status: builder.Status,
 	}
@@ -106,20 +105,29 @@ func Start(cfg *config.Config, addr string, dev bool, builder *searcher.Builder)
 
 // ServeWithIndex allow the server to start offering the search UI and the
 // search APIs operating on the given indexes.
-func (s *Server) ServeWithIndex(idx map[string]*searcher.Searcher) error {
-	h, err := ui.Content(s.dev, s.cfg)
-	if err != nil {
-		return err
-	}
-
+func (s *Server) ServeWithIndex(
+	idx map[string]*searcher.Searcher,
+	assets http.Handler,
+) error {
 	m := http.NewServeMux()
 
-	m.Handle("/", h)
+	m.Handle("/", assets)
 
 	api.Setup(m, idx, s.cfg.ResultLimit)
+	if mcp := s.cfg.MCP; mcp.IsEnabled() {
+		if err := mcpserver.Setup(
+			m,
+			idx,
+			mcpserver.WithPath(mcp.Path),
+		); err != nil {
+			return err
+		}
+	}
 
 	rpc := connect.NewServer()
-	houndconnect.RegisterHoundServiceHandler(rpc, &service{idx: idx})
+	houndconnect.RegisterHoundServiceHandler(
+		rpc,
+		&service{idx: idx, cfg: s.cfg})
 	connecthttp.Mount(m, rpc)
 
 	s.serveWith(m)
