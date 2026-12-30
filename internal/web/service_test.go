@@ -156,16 +156,19 @@ func TestGetExclusions(t *testing.T) {
 			name:       "multiple exclusions",
 			repo:       "with-exclusions",
 			wantStatus: http.StatusOK,
-			want: &hound.GetExclusionsResponse{Exclusions: []*hound.Exclusion{
-				{Filename: ".hidden", Reason: "Dot files are excluded."},
-				{Filename: "binary.dat", Reason: "Not a text file."},
-			}},
+			want: &hound.GetExclusionsResponse{
+				Revision: idx["with-exclusions"].Rev(),
+				Exclusions: []*hound.Exclusion{
+					{Filename: ".hidden", Reason: "Dot files are excluded."},
+					{Filename: "binary.dat", Reason: "Not a text file."},
+				},
+			},
 		},
 		{
 			name:       "no exclusions",
 			repo:       "empty",
 			wantStatus: http.StatusOK,
-			want:       &hound.GetExclusionsResponse{},
+			want:       &hound.GetExclusionsResponse{Revision: idx["empty"].Rev()},
 		},
 		{
 			name:       "missing repository argument",
@@ -209,6 +212,9 @@ func TestGetExclusions(t *testing.T) {
 			got := new(hound.GetExclusionsResponse)
 			if err := protojson.Unmarshal(rec.Body.Bytes(), got); err != nil {
 				t.Fatal(err)
+			}
+			if got.GetRevision() == "" {
+				t.Error("GetExclusions returned an empty revision")
 			}
 			if !proto.Equal(got, tt.want) {
 				t.Errorf("GetExclusions = %v, want %v", got, tt.want)

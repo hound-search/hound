@@ -3,14 +3,14 @@ import reqwest from "reqwest";
 
 var ExcludedRow = React.createClass({
     render: function () {
-        var filename = this.props.file.Filename,
+        var filename = this.props.file.filename,
             url = UrlToRepo(this.props.repo, filename, null, this.props.rev);
         return (
             <tr>
                 <td className="name">
                     {url ? <a href={url}>{filename}</a> : filename}
                 </td>
-                <td className="reason">{this.props.file.Reason}</td>
+                <td className="reason">{this.props.file.reason}</td>
             </tr>
         );
     },
@@ -115,31 +115,43 @@ var FilterableExcludedFiles = React.createClass({
     },
 
     onRepoClick: function (repo) {
-        var _this = this,
-            selected = this.state.repos[repo];
-        _this.setState({
+        this.setState({
             searching: true,
-            repo: selected,
+            repo: this.state.repos[repo],
+            files: [],
+            rev: null,
         });
-        var req = reqwest({
-            url: "api/v1/excludes",
-            data: { repo: repo },
-            type: "json",
-            success: function (data) {
-                if (_this.state.repo !== selected) {
-                    return;
+        var request = fetch("hound.HoundService/GetExclusions", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Connect-Protocol-Version": "1",
+            },
+            body: JSON.stringify({ repo: repo }),
+        });
+        this.exclusionsRequest = request;
+        request
+            .then((response) => {
+                if (!response.ok) {
+                    throw new Error("GetExclusions failed: " + response.status);
                 }
-                _this.setState({
-                    files: data,
-                    rev: req.request.getResponseHeader("X-Hound-Revision"),
-                    searching: false,
-                });
-            },
-            error: function (xhr, status, err) {
-                // TODO(knorton): Fix these
-                console.error(err);
-            },
-        });
+                return response.json();
+            })
+            .then((data) => {
+                if (this.exclusionsRequest === request) {
+                    this.setState({
+                        files: data.exclusions || [],
+                        rev: data.revision,
+                        searching: false,
+                    });
+                }
+            })
+            .catch((err) => {
+                if (this.exclusionsRequest === request) {
+                    this.setState({ searching: false });
+                    console.error(err);
+                }
+            });
     },
 
     render: function () {
