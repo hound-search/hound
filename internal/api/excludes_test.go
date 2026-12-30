@@ -38,7 +38,7 @@ func TestExcludesReturnsIndexedRevision(t *testing.T) {
 
 	mux := http.NewServeMux()
 	Setup(mux, map[string]*searcher.Searcher{"test": repo}, 0)
-	for _, path := range []string{"/api/v1/excludes", "/api/v1/excluded", "/api/v2/excluded"} {
+	for _, path := range []string{"/api/v1/excludes", "/api/v2/excludes"} {
 		t.Run(path, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, path+"?repo=test", nil)
 			rec := httptest.NewRecorder()
@@ -49,7 +49,7 @@ func TestExcludesReturnsIndexedRevision(t *testing.T) {
 
 			var rev string
 			var files []index.ExcludedFile
-			if path == "/api/v2/excluded" {
+			if path == "/api/v2/excludes" {
 				var result struct {
 					Revision string
 					Files    []index.ExcludedFile
@@ -87,7 +87,7 @@ func TestExcludesRejectsInvalidRepo(t *testing.T) {
 		{"empty repo", "?repo=", http.StatusBadRequest},
 		{"unknown repo", "?repo=unknown", http.StatusNotFound},
 	} {
-		for _, path := range []string{"/api/v1/excludes", "/api/v1/excluded", "/api/v2/excluded"} {
+		for _, path := range []string{"/api/v1/excludes", "/api/v2/excludes"} {
 			t.Run(path+"/"+tc.name, func(t *testing.T) {
 				req := httptest.NewRequest(http.MethodGet, path+tc.query, nil)
 				rec := httptest.NewRecorder()

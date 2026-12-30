@@ -122,7 +122,7 @@ var FilterableExcludedFiles = React.createClass({
             repo: selected,
         });
         reqwest({
-            url: "/api/v2/excluded",
+            url: "/api/v2/excludes",
             data: { repo: repo },
             type: "json",
             success: function (data) {

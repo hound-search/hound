@@ -188,8 +188,7 @@ func Setup(m *http.ServeMux, idx map[string]*searcher.Searcher, defaultMaxResult
 		writeResp(w, &res)
 	})
 
-	const excludedV2Path = "/api/v2/excluded"
-	excluded := func(w http.ResponseWriter, r *http.Request) {
+	getExcludes := func(w http.ResponseWriter, r *http.Request, v2 bool) {
 		repo := r.FormValue("repo")
 		if repo == "" {
 			writeError(w, errors.New("missing repo parameter"), http.StatusBadRequest)
@@ -208,7 +207,7 @@ func Setup(m *http.ServeMux, idx map[string]*searcher.Searcher, defaultMaxResult
 			writeError(w, errors.New("could not read repository exclusions"), http.StatusInternalServerError)
 			return
 		}
-		if r.URL.Path == excludedV2Path {
+		if v2 {
 			if !json.Valid(data) {
 				writeError(w, errors.New("invalid repository exclusions"), http.StatusInternalServerError)
 				return
@@ -225,9 +224,12 @@ func Setup(m *http.ServeMux, idx map[string]*searcher.Searcher, defaultMaxResult
 		w.Header().Set("X-Hound-Revision", rev)
 		_, _ = w.Write(data)
 	}
-	m.HandleFunc("/api/v1/excludes", excluded)
-	m.HandleFunc("/api/v1/excluded", excluded)
-	m.HandleFunc(excludedV2Path, excluded)
+	m.HandleFunc("/api/v1/excludes", func(w http.ResponseWriter, r *http.Request) {
+		getExcludes(w, r, false)
+	})
+	m.HandleFunc("/api/v2/excludes", func(w http.ResponseWriter, r *http.Request) {
+		getExcludes(w, r, true)
+	})
 
 	m.HandleFunc("/api/v1/update", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" {
