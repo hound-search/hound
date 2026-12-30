@@ -24,13 +24,7 @@ export function AppShell({
 
     return (
         <div className={styles.shell}>
-            <header>
-                {isExclusions ? (
-                    <p className={styles.title}>{title}</p>
-                ) : (
-                    <h1 className={styles.title}>{title}</h1>
-                )}
-            </header>
+            {!isExclusions && <h1 className={styles.title}>{title}</h1>}
             <main className={styles.main}>
                 {!hasRepositories && isExclusions && <h1>Excluded files</h1>}
                 <LoadingState

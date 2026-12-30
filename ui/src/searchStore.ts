@@ -17,6 +17,8 @@ export type SearchOptions = Omit<
     query: string;
 };
 
+export const MAX_LOAD_MORE_FILES = 2000;
+
 export type RepoPagination = {
     isLoading: boolean;
     error: ConnectError | undefined;
@@ -186,7 +188,10 @@ export function createSearchStore(client: Client) {
                         ...request,
                         repos: [repo],
                         fileOffset: result.files.length,
-                        fileLimit: request.fileLimit || 20,
+                        fileLimit: Math.min(
+                            MAX_LOAD_MORE_FILES,
+                            result.filesWithMatch - result.files.length
+                        ),
                         includeStats: false,
                     },
                     { signal: controller.signal }

@@ -1,40 +1,44 @@
 .line {
     display: flex;
     min-width: max-content;
-    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-    font-size: 0.875rem;
-    line-height: 1.5;
+    font: 14px var(--mono);
     white-space: pre;
     tab-size: 4;
 }
 
 .number {
     flex: 0 0 auto;
-    box-sizing: content-box;
     min-width: var(--code-line-number-width, 5ch);
-    padding-inline: 1ch 2ch;
-    color: #595959;
+    padding: 3px 5px 3px 0;
+    border-inline-end: 1px solid var(--divider);
+    color: var(--secondary);
     text-align: right;
     text-decoration: none;
     user-select: none;
 }
 
-a.number:hover {
+a.number {
     text-decoration: underline;
 }
 
+a.number:hover {
+    background: var(--hover);
+}
+
 a.number:focus-visible {
-    outline: 2px solid currentColor;
     outline-offset: -2px;
 }
 
 .content {
+    padding: 3px 5px;
     font: inherit;
     white-space: pre;
 }
 
-@media (prefers-color-scheme: dark) {
-    .number {
-        color: #b5b5b5;
-    }
+.line:first-child > * {
+    padding-top: 8px;
+}
+
+.line:last-child > * {
+    padding-bottom: 8px;
 }

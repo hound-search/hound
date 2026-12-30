@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { FileMatch, Repo, RepoSearchResult } from "../../../gen/hound_pb";
 import type { RepoPagination } from "../../../searchStore";
+import { Icon } from "../../../shared/components/Icon";
 import { repositoryDisplayName } from "../../../shared/repositoryLinks";
 import { FileResult } from "./FileResult";
 import { LoadMoreResults } from "./LoadMoreResults";
@@ -40,11 +41,8 @@ export function RepositoryResults({
 
     return (
         <section className={styles.repository} aria-labelledby={headingId}>
-            <header className={styles.header}>
-                <h2 id={headingId} className={styles.heading}>
-                    {name}
-                </h2>
-                {files.length > 0 && (
+            <h2 id={headingId} className={styles.heading} aria-label={name}>
+                {files.length > 0 ? (
                     <button
                         className={styles.action}
                         type="button"
@@ -52,10 +50,18 @@ export function RepositoryResults({
                         aria-label={`${bulkLabel} in ${name}`}
                         onClick={() => onSetAllExpanded(expandAll)}
                     >
-                        {bulkLabel}
+                        <Icon
+                            name="repo"
+                            size={26}
+                            className={styles.repoIcon}
+                        />
+                        <span>{name}</span>
+                        <Icon name={expandAll ? "down" : "up"} />
                     </button>
+                ) : (
+                    name
                 )}
-            </header>
+            </h2>
             <ul id={filesId} className={styles.files} role="list">
                 {files.map(({ file, expanded }) => (
                     <li key={file.filename} className={styles.file}>
@@ -71,6 +77,7 @@ export function RepositoryResults({
                 ))}
             </ul>
             <LoadMoreResults
+                repositoryName={name}
                 loadedFiles={result.files.length}
                 availableFiles={result.filesWithMatch}
                 pagination={pagination}

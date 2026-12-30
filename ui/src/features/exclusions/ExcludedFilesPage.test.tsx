@@ -6,7 +6,6 @@ import {
     fireEvent,
     render,
     screen,
-    within,
 } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -68,10 +67,8 @@ function mount(loadConfig = Promise.resolve(config), homeHref?: string) {
     return getExclusions;
 }
 
-const selector = () =>
-    screen.getByRole<HTMLSelectElement>("combobox", { name: "Repository" });
-const selectRepo = (value: string) =>
-    fireEvent.change(selector(), { target: { value } });
+const repoButton = (name: string) => screen.getByRole("button", { name });
+const selectRepo = (name: string) => fireEvent.click(repoButton(name));
 const selectionPrompt = "Select a repository to view its excluded files.";
 const emptyMessage = "No excluded files in this repository.";
 const loadingMessage = "Loading excluded files…";
@@ -84,7 +81,7 @@ it("waits for configuration and distinguishes no selection, loading, and an empt
     const getExclusions = mount(pendingConfig.promise).mockReturnValue(
         pending.promise
     );
-    expect(selector().disabled).toBe(true);
+    expect(screen.queryByRole("group", { name: "Repositories" })).toBeNull();
     expect(
         screen.getByRole("heading", { name: "Excluded files", level: 1 })
     ).toBeTruthy();
@@ -93,23 +90,20 @@ it("waits for configuration and distinguishes no selection, loading, and an empt
     ).toBe("/");
 
     await act(async () => pendingConfig.resolve(config));
-    expect(selector().disabled).toBe(false);
-    expect(selector().multiple).toBe(false);
-    const options = within(selector());
-    expect(
-        options.getByRole<HTMLOptionElement>("option", { name: "Hound source" })
-            .value
-    ).toBe("hound");
-    expect(
-        options.getByRole<HTMLOptionElement>("option", { name: "team / docs" })
-            .value
-    ).toBe("docs");
-    expect(selector().value).toBe("");
+    expect(repoButton("Hound source").getAttribute("aria-pressed")).toBe(
+        "false"
+    );
+    expect(repoButton("team / docs").getAttribute("aria-pressed")).toBe(
+        "false"
+    );
     expect(screen.getByText(selectionPrompt)).toBeTruthy();
     expect(screen.queryByText(emptyMessage)).toBeNull();
     expect(getExclusions).not.toHaveBeenCalled();
 
-    selectRepo("hound");
+    selectRepo("Hound source");
+    expect(repoButton("Hound source").getAttribute("aria-pressed")).toBe(
+        "true"
+    );
     expect(getExclusions.mock.calls.map(([request]) => request)).toEqual([
         { repo: "hound" },
     ]);
@@ -126,9 +120,11 @@ it("waits for configuration and distinguishes no selection, loading, and an empt
     expect(screen.queryByText(loadingMessage)).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
 
-    selectRepo("");
-    expect(screen.getByText(selectionPrompt)).toBeTruthy();
-    expect(screen.queryByText(emptyMessage)).toBeNull();
+    selectRepo("Hound source");
+    expect(repoButton("Hound source").getAttribute("aria-pressed")).toBe(
+        "true"
+    );
+    expect(screen.getByText(emptyMessage)).toBeTruthy();
     expect(getExclusions).toHaveBeenCalledTimes(1);
 });
 
@@ -139,28 +135,31 @@ it("clears old rows on selection, uses current repository links, and ignores a s
         .mockReturnValueOnce(stale.promise)
         .mockResolvedValueOnce(response("after.txt"))
         .mockResolvedValueOnce(response("guide.md"));
-    await screen.findByRole("option", { name: "Hound source" });
+    await screen.findByRole("button", { name: "Hound source" });
 
-    selectRepo("hound");
+    selectRepo("Hound source");
     const firstLink = await screen.findByRole("link", { name: "before.txt" });
     expect(firstLink.getAttribute("href")).toBe(
         "https://host/team/hound/browse/before.txt"
     );
-    selectRepo("docs");
-    expect(selector().value).toBe("docs");
+    selectRepo("team / docs");
+    expect(repoButton("team / docs").getAttribute("aria-pressed")).toBe("true");
+    expect(repoButton("Hound source").getAttribute("aria-pressed")).toBe(
+        "false"
+    );
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getByText(loadingMessage)).toBeTruthy();
     const signal = getExclusions.mock.calls[1][1]?.signal;
     expect(signal?.aborted).toBe(false);
 
-    selectRepo("hound");
+    selectRepo("Hound source");
     expect(signal?.aborted).toBe(true);
     expect(await screen.findByRole("link", { name: "after.txt" })).toBeTruthy();
     await act(async () => stale.resolve(response("stale.md")));
     expect(screen.queryByText("stale.md")).toBeNull();
     expect(screen.getByRole("link", { name: "after.txt" })).toBeTruthy();
 
-    selectRepo("docs");
+    selectRepo("team / docs");
     const docsLink = await screen.findByRole("link", { name: "guide.md" });
     expect(docsLink.getAttribute("href")).toBe(
         "https://host/team/docs/files/guide.md"
@@ -176,8 +175,8 @@ it("reports a failure and retries the selected repository", async () => {
     expect(
         screen.getByRole("link", { name: "Home" }).getAttribute("href")
     ).toBe("/?q=hello");
-    await screen.findByRole("option", { name: "team / docs" });
-    selectRepo("docs");
+    await screen.findByRole("button", { name: "team / docs" });
+    selectRepo("team / docs");
     expect((await screen.findByRole("alert")).textContent).toContain("Offline");
     expect(screen.queryByText(emptyMessage)).toBeNull();
 

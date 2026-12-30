@@ -50,11 +50,16 @@ export function SearchResults({
 
     return (
         <section aria-label="Search results" className={styles.results}>
-            <LoadingState message={status === "loading" ? "Searching…" : ""} />
-            {status === "idle" && (
-                <EmptyState message="Enter a query to search your repositories." />
-            )}
-            <div role="status" aria-atomic="true">
+            <div className={status === "loading" ? styles.feedback : undefined}>
+                <LoadingState
+                    message={status === "loading" ? "Searching…" : ""}
+                />
+            </div>
+            <div
+                role="status"
+                aria-atomic="true"
+                className={emptyMessage ? styles.outcome : undefined}
+            >
                 {emptyMessage && <EmptyState message={emptyMessage} />}
                 {hasResults && (
                     <span className={styles.announcement}>
@@ -63,13 +68,15 @@ export function SearchResults({
                 )}
             </div>
             {status === "error" && (
-                <ErrorMessage
-                    message={`Could not complete the search.${
-                        error?.rawMessage ? ` ${error.rawMessage}` : ""
-                    }`}
-                    onRetry={onRetry}
-                    retryLabel="Retry search"
-                />
+                <div className={styles.failure}>
+                    <ErrorMessage
+                        message={`Could not complete the search.${
+                            error?.rawMessage ? ` ${error.rawMessage}` : ""
+                        }`}
+                        onRetry={onRetry}
+                        retryLabel="Retry search"
+                    />
+                </div>
             )}
             {hasResults && (
                 <ResultGroups

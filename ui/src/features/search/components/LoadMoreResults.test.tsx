@@ -14,14 +14,19 @@ const ready: RepoPagination = {
 
 it("reports matching file counts and disables the load action while a page is pending", () => {
     const onLoadMore = vi.fn();
-    const props = { loadedFiles: 20, availableFiles: 45, onLoadMore };
+    const props = {
+        repositoryName: "Example",
+        loadedFiles: 20,
+        availableFiles: 45,
+        onLoadMore,
+    };
     const { rerender } = render(
         <LoadMoreResults {...props} pagination={ready} />
     );
     const status = screen.getByRole("status");
     expect(status.textContent).toBe("Showing 20 of 45 matching files.");
     const button = screen.getByRole<HTMLButtonElement>("button", {
-        name: "Load more files",
+        name: "Load all 45 matches in Example",
     });
     expect(button.type).toBe("button");
     expect(button.disabled).toBe(false);
@@ -50,7 +55,12 @@ it("reports matching file counts and disables the load action while a page is pe
 
 it("keeps the counts on failure, renders a local alert as text, and retries through the same callback", () => {
     const onLoadMore = vi.fn();
-    const props = { loadedFiles: 20, availableFiles: 21, onLoadMore };
+    const props = {
+        repositoryName: "Example",
+        loadedFiles: 20,
+        availableFiles: 21,
+        onLoadMore,
+    };
     const error = new ConnectError("Try again <img src=x>", Code.Unavailable);
     const { rerender } = render(
         <LoadMoreResults {...props} pagination={{ ...ready, error }} />
@@ -78,8 +88,28 @@ it("keeps the counts on failure, renders a local alert as text, and retries thro
     expect(screen.getByRole<HTMLButtonElement>("button").disabled).toBe(true);
 });
 
+it("does not promise to load every match when more than one batch remains", () => {
+    render(
+        <LoadMoreResults
+            repositoryName="Example"
+            loadedFiles={20}
+            availableFiles={2021}
+            pagination={ready}
+            onLoadMore={vi.fn()}
+        />
+    );
+    expect(
+        screen.getByRole("button", { name: "Load more matches in Example" })
+    ).toBeTruthy();
+});
+
 it("keeps the count without an action when pagination is absent or exhausted", () => {
-    const props = { loadedFiles: 20, availableFiles: 45, onLoadMore: vi.fn() };
+    const props = {
+        repositoryName: "Example",
+        loadedFiles: 20,
+        availableFiles: 45,
+        onLoadMore: vi.fn(),
+    };
     const { rerender } = render(<LoadMoreResults {...props} />);
     expect(screen.getByRole("status").textContent).toBe(
         "Showing 20 of 45 matching files."

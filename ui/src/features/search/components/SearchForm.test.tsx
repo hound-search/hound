@@ -47,7 +47,9 @@ it("focuses the query and submits a normalized snapshot only on native form subm
         { target: { value: " vendor/ " } }
     );
     fireEvent.click(screen.getByRole("checkbox", { name: "Ignore case" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Literal search" }));
+    fireEvent.click(
+        screen.getByRole("checkbox", { name: "Use string literally" })
+    );
     repositorySelect().options[0].selected = true;
     fireEvent.change(repositorySelect());
     fireEvent.click(advanced());
@@ -69,6 +71,33 @@ it("focuses the query and submits a normalized snapshot only on native form subm
     expect(onSubmit).toHaveBeenCalledWith(
         expect.objectContaining({ query: "example" })
     );
+});
+
+it("uses legacy arrow navigation without submitting or losing filters", () => {
+    const onSubmit = vi.fn();
+    render(
+        <SearchForm initialDraft={empty} repos={repos} onSubmit={onSubmit} />
+    );
+    const include = () =>
+        screen.getByRole("textbox", { name: "Include file paths (regex)" });
+
+    expect(query().placeholder).toBe("Search by Regexp");
+    fireEvent.keyDown(query(), { key: "ArrowDown" });
+    expect(document.activeElement).toBe(include());
+    fireEvent.keyDown(include(), { key: "ArrowUp" });
+    expect(document.activeElement).toBe(query());
+    expect(advanced().getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.keyDown(query(), { key: "ArrowDown" });
+    fireEvent.change(include(), { target: { value: "^src/" } });
+    fireEvent.keyDown(include(), { key: "ArrowUp" });
+    expect(document.activeElement).toBe(query());
+    expect(advanced().getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(query(), { key: "ArrowUp" });
+    expect(advanced().getAttribute("aria-expanded")).toBe("false");
+    fireEvent.keyDown(query(), { key: "ArrowDown" });
+    expect(include()).toHaveProperty("value", "^src/");
+    expect(onSubmit).not.toHaveBeenCalled();
 });
 
 it("reports an empty trimmed query so the page can clear existing results locally", () => {

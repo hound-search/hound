@@ -3,41 +3,37 @@
     min-width: 0;
 }
 
-.header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 1rem;
-    margin-block-end: 0.5rem;
+.repository + .repository {
+    margin-top: 100px;
 }
 
 .heading {
-    min-width: 0;
-    margin: 0;
-    font-size: 1.25rem;
-    overflow-wrap: anywhere;
+    margin: 0 0 10px;
+    color: var(--secondary);
+    font-size: 24px;
+    font-weight: normal;
 }
 
 .action {
-    min-height: 2rem;
-    padding: 0.25rem 0.625rem;
-    border: 1px solid currentColor;
-    border-radius: 0.25rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 100%;
+    padding: 0;
     background: transparent;
     color: inherit;
-    font: inherit;
-    cursor: pointer;
+    text-align: start;
 }
 
-.action:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: 2px;
+.action svg {
+    flex: none;
+}
+
+.repoIcon {
+    color: var(--icon);
 }
 
 .files {
-    display: grid;
-    gap: 0.5rem;
     margin: 0;
     padding: 0;
     list-style: none;

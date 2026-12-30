@@ -30,7 +30,9 @@ const exclude = () =>
 const ignoreCase = () =>
     screen.getByRole<HTMLInputElement>("checkbox", { name: "Ignore case" });
 const literalSearch = () =>
-    screen.getByRole<HTMLInputElement>("checkbox", { name: "Literal search" });
+    screen.getByRole<HTMLInputElement>("checkbox", {
+        name: "Use string literally",
+    });
 const repositorySelect = () =>
     screen.getByRole<HTMLSelectElement>("listbox", { name: "Repositories" });
 

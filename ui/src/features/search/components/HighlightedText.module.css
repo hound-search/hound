@@ -4,13 +4,7 @@
 }
 
 .match {
-    background-color: #ffe08a;
-    color: #211b00;
-}
-
-@media (prefers-color-scheme: dark) {
-    .match {
-        background-color: #705500;
-        color: #fff4cc;
-    }
+    background: var(--match);
+    color: var(--match-text);
+    font-weight: bold;
 }

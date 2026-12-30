@@ -1,6 +1,12 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+    act,
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+} from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createClient, type Client } from "../../client";
@@ -88,7 +94,9 @@ async function traverseHistory(direction: "back" | "forward") {
     await act(async () => {
         // Wait for jsdom to traverse history, then let act flush the restoration.
         await new Promise<void>((resolve) => {
-            window.addEventListener("popstate", () => resolve(), { once: true });
+            window.addEventListener("popstate", () => resolve(), {
+                once: true,
+            });
             window.history[direction]();
         });
     });
@@ -140,12 +148,15 @@ it("waits for config, runs a legacy URL once in StrictMode, and pages using the 
     fireEvent.change(query(), { target: { value: "DOG" } });
     expect(search).toHaveBeenCalledTimes(1);
     expect(container.querySelector("mark")?.textContent).toBe("CAT.");
-    await clickAndFlush(screen.getByRole("button", { name: "Load more files" }));
+    await clickAndFlush(
+        screen.getByRole("button", { name: /^Load all 2 matches in / })
+    );
     expect(screen.getByText("second.go")).toBeTruthy();
     expect(search.mock.calls[1][0]).toMatchObject({
         query: "cat.",
         repos: ["hound"],
         fileOffset: 1,
+        fileLimit: 1,
         includeStats: false,
     });
     expect(query().value).toBe("DOG");
@@ -182,9 +193,7 @@ it("pushes only on explicit submission and restores both form and search on Back
     await traverseHistory("back");
     expect(search).toHaveBeenCalledTimes(5);
     await traverseHistory("back");
-    expect(
-        screen.getByText("Enter a query to search your repositories.")
-    ).toBeTruthy();
+    expect(screen.queryByText("No results found.")).toBeNull();
     expect(query().value).toBe("");
     expect(search).toHaveBeenCalledTimes(5);
 });
@@ -268,9 +277,7 @@ it("cancels a pending search when Back restores an empty URL and reruns it on Fo
     expect(signal?.aborted).toBe(false);
 
     await traverseHistory("back");
-    expect(
-        screen.getByText("Enter a query to search your repositories.")
-    ).toBeTruthy();
+    expect(screen.queryByText("Searching…")).toBeNull();
     expect(query().value).toBe("");
     expect(signal?.aborted).toBe(true);
     expect(search).toHaveBeenCalledTimes(1);
@@ -307,18 +314,15 @@ it("retries the submitted snapshot without a history entry, and clears on an exp
 
     fireEvent.change(query(), { target: { value: "   " } });
     fireEvent.click(searchButton());
-    expect(
-        screen.getByText("Enter a query to search your repositories.")
-    ).toBeTruthy();
+    expect(screen.queryByText("retry.go")).toBeNull();
     expect(search).toHaveBeenCalledTimes(2);
     expect(pushState).toHaveBeenCalledTimes(1);
     expect(new URLSearchParams(window.location.search).has("q")).toBe(false);
 });
 
 it("replays the current URL after client replacement without replacing unsaved form edits", async () => {
-    const { search, pushState, replaceState, loadConfig, replaceClient } = mount(
-        "/?q=initial&repos=hound"
-    );
+    const { search, pushState, replaceState, loadConfig, replaceClient } =
+        mount("/?q=initial&repos=hound");
     search.mockResolvedValue(response("old-client.go"));
     await loadConfig();
     expect(screen.getByText("old-client.go")).toBeTruthy();

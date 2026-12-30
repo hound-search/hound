@@ -32,6 +32,8 @@ export function CodeLine({
                 <a
                     className={styles.number}
                     href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     aria-label={`Line ${line.number} in ${filename}`}
                 >
                     {line.number}

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
 import type { Repo } from "../../../gen/hound_pb";
+import { Icon } from "../../../shared/components/Icon";
 import { hasAdvancedSearchOptions } from "../advancedSearchOptions";
 import { normalizeSearchDraft, type SearchDraft } from "../searchParams";
 import { AdvancedSearchFields } from "./AdvancedSearchFields";
@@ -26,6 +27,8 @@ function restoreForm(initialDraft: SearchDraft) {
 export function SearchForm({ initialDraft, repos, onSubmit }: SearchFormProps) {
     const queryId = useId();
     const queryRef = useRef<HTMLInputElement>(null);
+    const includeRef = useRef<HTMLInputElement>(null);
+    const focusInclude = useRef(false);
     const [form, setForm] = useState(() => restoreForm(initialDraft));
     if (form.initialDraft !== initialDraft) {
         setForm(restoreForm(initialDraft));
@@ -34,6 +37,43 @@ export function SearchForm({ initialDraft, repos, onSubmit }: SearchFormProps) {
     useEffect(() => {
         queryRef.current?.focus({ preventScroll: true });
     }, []);
+
+    useEffect(() => {
+        if (form.expanded && focusInclude.current) {
+            focusInclude.current = false;
+            includeRef.current?.focus();
+        }
+    }, [form.expanded]);
+
+    function onQueryKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+        if (
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey ||
+            event.nativeEvent.isComposing
+        )
+            return;
+        if (event.key === "ArrowDown") {
+            event.preventDefault();
+            if (form.expanded) {
+                includeRef.current?.focus();
+            } else {
+                focusInclude.current = true;
+                setForm((current) => ({ ...current, expanded: true }));
+            }
+        } else if (event.key === "ArrowUp" && form.expanded) {
+            event.preventDefault();
+            setForm((current) => ({ ...current, expanded: false }));
+        }
+    }
+
+    function returnToQuery() {
+        if (!hasAdvancedSearchOptions(form.draft)) {
+            setForm((current) => ({ ...current, expanded: false }));
+        }
+        queryRef.current?.focus();
+    }
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -48,7 +88,9 @@ export function SearchForm({ initialDraft, repos, onSubmit }: SearchFormProps) {
 
     return (
         <form role="search" className={styles.form} onSubmit={submit}>
-            <label htmlFor={queryId}>Search query</label>
+            <label htmlFor={queryId} className={styles.label}>
+                Search query
+            </label>
             <div className={styles.queryRow}>
                 <input
                     id={queryId}
@@ -58,6 +100,8 @@ export function SearchForm({ initialDraft, repos, onSubmit }: SearchFormProps) {
                     name="q"
                     autoComplete="off"
                     spellCheck={false}
+                    placeholder="Search by Regexp"
+                    onKeyDown={onQueryKeyDown}
                     value={form.draft.query}
                     onChange={(event) => {
                         const query = event.currentTarget.value;
@@ -70,9 +114,11 @@ export function SearchForm({ initialDraft, repos, onSubmit }: SearchFormProps) {
                 <button
                     className={styles.submit}
                     type="submit"
+                    aria-label="Search"
+                    title="Search"
                     disabled={repos === undefined}
                 >
-                    Search
+                    <Icon name="search" size={18} />
                 </button>
             </div>
             <AdvancedSearchFields
@@ -85,6 +131,8 @@ export function SearchForm({ initialDraft, repos, onSubmit }: SearchFormProps) {
                     }))
                 }
                 expanded={form.expanded}
+                includeRef={includeRef}
+                onPathArrowUp={returnToQuery}
                 onExpandedChange={(expanded) =>
                     setForm((current) => ({ ...current, expanded }))
                 }

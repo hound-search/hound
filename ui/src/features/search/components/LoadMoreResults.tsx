@@ -1,7 +1,9 @@
-import type { RepoPagination } from "../../../searchStore";
+import { MAX_LOAD_MORE_FILES, type RepoPagination } from "../../../searchStore";
+import { formatCount } from "../../../shared/formatters";
 import styles from "./LoadMoreResults.module.css";
 
 export type LoadMoreResultsProps = {
+    repositoryName: string;
     loadedFiles: number;
     availableFiles: number;
     pagination?: RepoPagination;
@@ -9,6 +11,7 @@ export type LoadMoreResultsProps = {
 };
 
 export function LoadMoreResults({
+    repositoryName,
     loadedFiles,
     availableFiles,
     pagination,
@@ -16,6 +19,13 @@ export function LoadMoreResults({
 }: LoadMoreResultsProps) {
     const isLoading = pagination?.isLoading ?? false;
     const error = isLoading ? undefined : pagination?.error;
+
+    const loadLabel =
+        availableFiles - loadedFiles <= MAX_LOAD_MORE_FILES
+            ? `Load all ${formatCount(
+                  availableFiles
+              )} matches in ${repositoryName}`
+            : `Load more matches in ${repositoryName}`;
 
     return (
         <div className={styles.pagination}>
@@ -31,7 +41,11 @@ export function LoadMoreResults({
                         disabled={isLoading}
                         onClick={onLoadMore}
                     >
-                        {error ? "Retry loading files" : "Load more files"}
+                        {error
+                            ? "Retry loading files"
+                            : isLoading
+                            ? "Loading more files…"
+                            : loadLabel}
                     </button>
                 )}
             </div>

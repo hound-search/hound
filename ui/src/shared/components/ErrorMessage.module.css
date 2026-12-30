@@ -3,7 +3,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-    color: #a32121;
+    color: var(--warning);
 }
 
 .message {
@@ -27,10 +27,4 @@
 .action:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 2px;
-}
-
-@media (prefers-color-scheme: dark) {
-    .error {
-        color: #ffaaaa;
-    }
 }

@@ -32,7 +32,7 @@ export function RepositorySelect({
                 className={styles.select}
                 aria-describedby={hintId}
                 multiple
-                size={Math.min(6, Math.max(2, repos.length))}
+                size={Math.min(16, Math.max(2, repos.length))}
                 value={value}
                 disabled={repos.length === 0}
                 onChange={(event) =>

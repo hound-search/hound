@@ -11,7 +11,6 @@ export type ExcludedFilesPageProps = { homeHref?: string };
 
 export function ExcludedFilesPage({ homeHref = "/" }: ExcludedFilesPageProps) {
     const headingId = useId();
-    const selectId = useId();
     const { repos, getRepo, getDisplayName } = useRepos();
     const [selectedName, setSelectedName] = useState("");
     const repo = selectedName ? getRepo(selectedName) : undefined;
@@ -27,31 +26,29 @@ export function ExcludedFilesPage({ homeHref = "/" }: ExcludedFilesPageProps) {
 
     return (
         <section className={styles.page} aria-labelledby={headingId}>
-            <header className={styles.header}>
-                <a className={styles.home} href={homeHref}>
-                    Home
-                </a>
+            <header>
+                <a href={homeHref}>Home</a>
                 <h1 id={headingId}>Excluded files</h1>
             </header>
-            <div className={styles.field}>
-                <label htmlFor={selectId}>Repository</label>
-                <select
-                    className={styles.select}
-                    id={selectId}
-                    value={repo?.name ?? ""}
-                    onChange={(event) =>
-                        setSelectedName(event.currentTarget.value)
-                    }
-                    disabled={repos.length === 0}
+            {repos.length > 0 && (
+                <div
+                    className={styles.repositories}
+                    role="group"
+                    aria-label="Repositories"
                 >
-                    <option value="">Select a repository</option>
                     {repos.map(({ name }) => (
-                        <option key={name} value={name}>
+                        <button
+                            key={name}
+                            type="button"
+                            className={styles.repository}
+                            aria-pressed={repo?.name === name}
+                            onClick={() => setSelectedName(name)}
+                        >
                             {getDisplayName(name)}
-                        </option>
+                        </button>
                     ))}
-                </select>
-            </div>
+                </div>
+            )}
             <div>
                 <LoadingState
                     message={isLoading ? "Loading excluded files…" : ""}
