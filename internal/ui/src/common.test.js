@@ -255,6 +255,40 @@ describe("UrlParts", () => {
 });
 
 describe("UrlToRepo", () => {
+    const sshRepo = {
+        url: "git@github.com:org/repo.git",
+        "url-pattern": {
+            "base-url": "{url}/blob/{rev}/{path}{anchor}",
+            anchor: "#L{line}",
+        },
+    };
+
+    test.each([undefined, null, ""])(
+        "omits links requiring a missing revision (%s)",
+        (rev) => {
+            expect(UrlToRepo(sshRepo, "path/file", null, rev)).toBeUndefined();
+        }
+    );
+
+    test("links excluded files without a revision when the template allows it", () => {
+        const repo = {
+            ...sshRepo,
+            "url-pattern": { "base-url": "{url}/files/{path}{anchor}" },
+        };
+        expect(UrlToRepo(repo, "path/file")).toBe(
+            "//github.com/org/repo/files/path/file"
+        );
+    });
+
+    test("links files and search result lines at the indexed revision", () => {
+        expect(UrlToRepo(sshRepo, "path/file", null, "abc123")).toBe(
+            "//github.com/org/repo/blob/abc123/path/file"
+        );
+        expect(UrlToRepo(sshRepo, "path/file", 12, "abc123")).toBe(
+            "//github.com/org/repo/blob/abc123/path/file#L12"
+        );
+    });
+
     test("Generate url from repo with default values", () => {
         const repo = {
             url: "https://www.github.com/YourOrganization/RepoOne.git",

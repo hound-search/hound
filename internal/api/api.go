@@ -201,10 +201,16 @@ func Setup(m *http.ServeMux, idx map[string]*searcher.Searcher, defaultMaxResult
 			return
 		}
 
-		res := srch.GetExcludedFiles()
+		data, rev, err := srch.ReadExcludedFiles()
+		if err != nil {
+			log.Printf("Couldn't read excluded_files.json %v\n", err)
+			writeError(w, errors.New("could not read repository exclusions"), http.StatusInternalServerError)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json;charset=utf-8")
 		w.Header().Set("Access-Control-Allow", "*")
-		_, _ = fmt.Fprint(w, res)
+		w.Header().Set("X-Hound-Revision", rev)
+		_, _ = w.Write(data)
 	})
 
 	m.HandleFunc("/api/v1/update", func(w http.ResponseWriter, r *http.Request) {

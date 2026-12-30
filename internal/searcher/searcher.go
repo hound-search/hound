@@ -151,21 +151,12 @@ func (s *Searcher) ReadFile(name string) ([]byte, error) {
 	return s.idx.ReadFile(name)
 }
 
-// Get the excluded files as a JSON string. This is only used for returning
-// the data directly to clients (thus JSON).
-func (s *Searcher) GetExcludedFiles() string {
-	dat, err := s.ReadExcludedFiles()
-	if err != nil {
-		log.Printf("Couldn't read excluded_files.json %v\n", err)
-	}
-	return string(dat)
-}
-
-// ReadExcludedFiles reads the exclusions recorded for the active index.
-func (s *Searcher) ReadExcludedFiles() ([]byte, error) {
+// ReadExcludedFiles returns the exclusions JSON and revision from the same index.
+func (s *Searcher) ReadExcludedFiles() ([]byte, string, error) {
 	s.lck.RLock()
 	defer s.lck.RUnlock()
-	return os.ReadFile(filepath.Join(s.idx.GetDir(), "excluded_files.json"))
+	data, err := os.ReadFile(filepath.Join(s.idx.GetDir(), "excluded_files.json"))
+	return data, s.idx.Ref.Rev, poop.Chain(err)
 }
 
 // Triggers an immediate poll of the repository.
