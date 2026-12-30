@@ -124,6 +124,43 @@ func parseRangeValue(rv string) (int, int) {
 	return b, e
 }
 
+func getExcludes(w http.ResponseWriter, r *http.Request, idx map[string]*searcher.Searcher, v2 bool) {
+	repo := r.FormValue("repo")
+	if repo == "" {
+		writeError(w, errors.New("missing repo parameter"), http.StatusBadRequest)
+		return
+	}
+
+	srch := idx[repo]
+	if srch == nil {
+		writeError(w, fmt.Errorf("no such repository: %s", repo), http.StatusNotFound)
+		return
+	}
+
+	data, rev, err := srch.ReadExcludedFiles()
+	if err != nil {
+		log.Printf("Couldn't read excluded_files.json %v\n", err)
+		writeError(w, errors.New("could not read repository exclusions"), http.StatusInternalServerError)
+		return
+	}
+	if v2 {
+		if !json.Valid(data) {
+			writeError(w, errors.New("invalid repository exclusions"), http.StatusInternalServerError)
+			return
+		}
+		writeResp(w, struct {
+			Revision string
+			Files    json.RawMessage
+		}{Revision: rev, Files: data})
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json;charset=utf-8")
+	w.Header().Set("Access-Control-Allow", "*")
+	w.Header().Set("X-Hound-Revision", rev)
+	_, _ = w.Write(data)
+}
+
 func Setup(m *http.ServeMux, idx map[string]*searcher.Searcher, defaultMaxResults int) {
 	m.HandleFunc("/api/v1/repos", func(w http.ResponseWriter, r *http.Request) {
 		res := map[string]*config.Repo{}
@@ -188,47 +225,11 @@ func Setup(m *http.ServeMux, idx map[string]*searcher.Searcher, defaultMaxResult
 		writeResp(w, &res)
 	})
 
-	getExcludes := func(w http.ResponseWriter, r *http.Request, v2 bool) {
-		repo := r.FormValue("repo")
-		if repo == "" {
-			writeError(w, errors.New("missing repo parameter"), http.StatusBadRequest)
-			return
-		}
-
-		srch := idx[repo]
-		if srch == nil {
-			writeError(w, fmt.Errorf("no such repository: %s", repo), http.StatusNotFound)
-			return
-		}
-
-		data, rev, err := srch.ReadExcludedFiles()
-		if err != nil {
-			log.Printf("Couldn't read excluded_files.json %v\n", err)
-			writeError(w, errors.New("could not read repository exclusions"), http.StatusInternalServerError)
-			return
-		}
-		if v2 {
-			if !json.Valid(data) {
-				writeError(w, errors.New("invalid repository exclusions"), http.StatusInternalServerError)
-				return
-			}
-			writeResp(w, struct {
-				Revision string
-				Files    json.RawMessage
-			}{Revision: rev, Files: data})
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json;charset=utf-8")
-		w.Header().Set("Access-Control-Allow", "*")
-		w.Header().Set("X-Hound-Revision", rev)
-		_, _ = w.Write(data)
-	}
 	m.HandleFunc("/api/v1/excludes", func(w http.ResponseWriter, r *http.Request) {
-		getExcludes(w, r, false)
+		getExcludes(w, r, idx, false)
 	})
 	m.HandleFunc("/api/v2/excludes", func(w http.ResponseWriter, r *http.Request) {
-		getExcludes(w, r, true)
+		getExcludes(w, r, idx, true)
 	})
 
 	m.HandleFunc("/api/v1/update", func(w http.ResponseWriter, r *http.Request) {
