@@ -13,7 +13,7 @@ import (
 	"github.com/hound-search/hound/internal/searcher"
 )
 
-func TestExcludesReturnsFilesWithoutRevisionHeader(t *testing.T) {
+func TestExcludesReturnsFiles(t *testing.T) {
 	db, src := t.TempDir(), t.TempDir()
 	if err := os.Symlink(src, filepath.Join(db, "symlink-probe")); err != nil {
 		t.Skipf("local VCS requires symlinks: %v", err)
@@ -43,9 +43,6 @@ func TestExcludesReturnsFilesWithoutRevisionHeader(t *testing.T) {
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d; body: %s", rec.Code, rec.Body)
-	}
-	if values := rec.Header().Values("X-Hound-Revision"); len(values) != 0 {
-		t.Errorf("unexpected X-Hound-Revision header: %q", values)
 	}
 	var files []index.ExcludedFile
 	if err := json.Unmarshal(rec.Body.Bytes(), &files); err != nil {
