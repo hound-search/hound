@@ -1,6 +1,8 @@
 package searcher
 
 import (
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,7 +11,68 @@ import (
 	"time"
 
 	"github.com/hound-search/hound/internal/config"
+	"github.com/hound-search/hound/internal/index"
+	"github.com/hound-search/hound/internal/vcs"
 )
+
+func TestReadExcludedFiles(t *testing.T) {
+	const revision = "test-revision"
+	dir := t.TempDir()
+	ref, err := index.Build(&index.IndexOptions{}, dir, func(func(vcs.File) error) error {
+		return nil
+	}, "test-repo", revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx, err := ref.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := idx.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	s := &Searcher{idx: idx}
+	filename := filepath.Join(dir, "excluded_files.json")
+
+	t.Run("empty", func(t *testing.T) {
+		files, rev, err := s.ReadExcludedFiles()
+		if err != nil || rev != revision || files == nil || len(files) != 0 {
+			t.Fatalf("ReadExcludedFiles() = (%#v, %q, %v), want ([], %q, nil)", files, rev, err, revision)
+		}
+	})
+
+	t.Run("decoded", func(t *testing.T) {
+		if err := os.WriteFile(filename, []byte(`[{"Filename":".hidden","Reason":"Dot files are excluded."}]`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		want := []index.ExcludedFile{{Filename: ".hidden", Reason: "Dot files are excluded."}}
+		files, rev, err := s.ReadExcludedFiles()
+		if err != nil || rev != revision || !slices.Equal(files, want) {
+			t.Fatalf("ReadExcludedFiles() = (%#v, %q, %v), want (%#v, %q, nil)", files, rev, err, want, revision)
+		}
+	})
+
+	t.Run("invalid shape", func(t *testing.T) {
+		if err := os.WriteFile(filename, []byte(`{"Filename":".hidden"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var typeErr *json.UnmarshalTypeError
+		if files, _, err := s.ReadExcludedFiles(); files != nil || !errors.As(err, &typeErr) {
+			t.Fatalf("ReadExcludedFiles() returned (%#v, %v), want nil files and a JSON type error", files, err)
+		}
+	})
+
+	t.Run("missing file", func(t *testing.T) {
+		if err := os.Remove(filename); err != nil {
+			t.Fatal(err)
+		}
+		if files, _, err := s.ReadExcludedFiles(); files != nil || !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("ReadExcludedFiles() returned (%#v, %v), want nil files and a missing file error", files, err)
+		}
+	})
+}
 
 // Build should record one completion per repo in the shared Builder
 // (successes and failures alike) and mark it ready when the initial

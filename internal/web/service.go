@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -14,7 +13,6 @@ import (
 	"github.com/hound-search/hound"
 	"github.com/hound-search/hound/houndconnect"
 	"github.com/hound-search/hound/internal/config"
-	"github.com/hound-search/hound/internal/index"
 	"github.com/hound-search/hound/internal/searcher"
 )
 
@@ -50,19 +48,17 @@ func (s *service) GetExclusions(
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Sprintf("repo %q not found", repo))
 	}
 
-	data, rev, err := sch.ReadExcludedFiles()
+	files, rev, err := sch.ReadExcludedFiles()
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, "could not read repository exclusions")
 	}
 
-	var files []index.ExcludedFile
-	if err := json.Unmarshal(data, &files); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, "could not decode repository exclusions")
-	}
-
 	exclusions := make([]*hound.Exclusion, 0, len(files))
 	for _, file := range files {
-		exclusions = append(exclusions, excludedFileToRepo(&file))
+		exclusions = append(exclusions, &hound.Exclusion{
+			Filename: file.Filename,
+			Reason:   file.Reason,
+		})
 	}
 
 	return &hound.GetExclusionsResponse{
@@ -93,13 +89,6 @@ func (s *service) Update(
 		}
 	}
 	return &hound.UpdateResponse{Updated: updated}, nil
-}
-
-func excludedFileToRepo(file *index.ExcludedFile) *hound.Exclusion {
-	return &hound.Exclusion{
-		Filename: file.Filename,
-		Reason:   file.Reason,
-	}
 }
 
 func repoToProto(name string, r *config.Repo) *hound.Repo {
