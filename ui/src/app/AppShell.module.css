@@ -1,17 +1,20 @@
 .shell {
-    max-inline-size: 75rem;
-    margin-inline: auto;
-    padding: clamp(1rem, 3vw, 2rem);
+    max-width: 960px;
+    margin: 40px auto;
+    padding: 0 20px 20px;
     overflow-wrap: anywhere;
 }
 
 .title {
-    margin: 0 0 1rem;
-    font-size: clamp(1.5rem, 4vw, 2rem);
-    font-weight: 650;
-    line-height: 1.2;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 .main {
-    min-inline-size: 0;
+    min-width: 0;
 }

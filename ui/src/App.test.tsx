@@ -88,9 +88,7 @@ it("mounts the exclusions page on direct entry without executing a search", asyn
         "/excluded_files.html?q=ignored",
         async () => config
     );
-    expect(
-        await screen.findByRole("combobox", { name: "Repository" })
-    ).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Example" })).toBeTruthy();
     expect(
         screen.getByRole("heading", { name: "Excluded files" })
     ).toBeTruthy();
@@ -118,7 +116,9 @@ it.each([
             screen.getByRole("link", { name: label }).getAttribute("href")
         ).toBe(href);
         expect(screen.queryByRole("searchbox")).toBeNull();
-        expect(screen.queryByRole("combobox")).toBeNull();
+        expect(
+            screen.queryByRole("group", { name: "Repositories" })
+        ).toBeNull();
         expect(search).not.toHaveBeenCalled();
         expect(getExclusions).not.toHaveBeenCalled();
     }

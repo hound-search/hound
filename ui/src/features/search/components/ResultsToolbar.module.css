@@ -1,21 +1,22 @@
 .toolbar {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    justify-content: flex-end;
+    gap: 4px;
+    padding: 5px 0 12px;
 }
 
 .action {
-    min-height: 2rem;
-    padding: 0.25rem 0.625rem;
-    border: 1px solid currentColor;
-    border-radius: 0.25rem;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
+    padding: 3px 6px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 14px;
 }
 
-.action:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: 2px;
+.action:hover {
+    background: var(--hover);
+}
+
+.action svg {
+    vertical-align: -0.15em;
 }

@@ -216,7 +216,7 @@ describe("repository pagination", () => {
             query: "hi",
             repos: ["hound"],
             fileOffset: 1,
-            fileLimit: 1,
+            fileLimit: 2,
             includeStats: false,
             ignoreCase: true,
         });
@@ -231,6 +231,28 @@ describe("repository pagination", () => {
         expect(store.getSnapshot().stats).toBe(stats);
         await store.actions.loadMore("hound");
         expect(search).toHaveBeenCalledTimes(2);
+    });
+
+    it("loads the remaining files in batches of at most 2000", async () => {
+        const { search, store } = setup();
+        search
+            .mockResolvedValueOnce(response("hound", ["one.go"], 2002))
+            .mockResolvedValueOnce(response("hound", ["two.go"], 2002))
+            .mockResolvedValueOnce(response("hound", ["three.go"], 2002));
+        await store.actions.search({ query: "test" });
+        await store.actions.loadMore("hound");
+        await store.actions.loadMore("hound");
+
+        expect(
+            search.mock.calls.map(([request]) => [
+                request.fileOffset,
+                request.fileLimit,
+            ])
+        ).toEqual([
+            [0, 20],
+            [1, 2000],
+            [2, 2000],
+        ]);
     });
 
     it("loads repository pages concurrently and retries errors without discarding matches", async () => {

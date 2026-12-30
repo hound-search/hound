@@ -118,9 +118,7 @@ afterEach(cleanup);
 it("moves between idle, searching, no results, canceled, and retryable error states", () => {
     const { update, onRetry } = setup(idle);
     const [loading, outcome] = screen.getAllByRole("status");
-    expect(
-        screen.getByText("Enter a query to search your repositories.")
-    ).toBeTruthy();
+    expect(outcome.textContent).toBe("");
     expect(loading.textContent).toBe("");
 
     update({ ...idle, status: "loading", request });
@@ -158,7 +156,9 @@ it("keeps repository order, files, and expansion stable while paging or retrying
     const alphaButton = expectDisclosure("Project Alpha", "a.ts", false);
     const betaButton = expectDisclosure("beta", "a.ts", true);
     fireEvent.click(
-        group("beta").getByRole("button", { name: "Load more files" })
+        group("beta").getByRole("button", {
+            name: "Load all 25 matches in beta",
+        })
     );
     expect(onLoadMore).toHaveBeenNthCalledWith(1, "beta");
 
@@ -169,14 +169,14 @@ it("keeps repository order, files, and expansion stable while paging or retrying
         pagination: pagination({ ...ready, isLoading: true }),
     });
     const pending = group("beta").getByRole<HTMLButtonElement>("button", {
-        name: "Load more files",
+        name: "Loading more files…",
     });
     expect(pending.disabled).toBe(true);
     fireEvent.click(pending);
     expect(onLoadMore).toHaveBeenCalledTimes(1);
     expect(
         group("Project Alpha").getByRole<HTMLButtonElement>("button", {
-            name: "Load more files",
+            name: "Load all 8 matches in Project Alpha",
         }).disabled
     ).toBe(false);
 

@@ -1,15 +1,6 @@
 .pagination {
-    display: grid;
-    gap: 0.375rem;
     min-width: 0;
-    margin-block-start: 0.5rem;
-}
-
-.controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
+    margin-block-start: 10px;
 }
 
 .status,
@@ -18,33 +9,25 @@
     overflow-wrap: anywhere;
 }
 
+.status {
+    color: var(--secondary);
+    font-size: 12px;
+}
+
 .action {
-    min-height: 2rem;
-    padding: 0.25rem 0.625rem;
-    border: 1px solid currentColor;
-    border-radius: 0.25rem;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
+    width: 100%;
+    min-height: 55px;
+    margin-block: 4px;
+    padding: 6px 10px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 14px;
 }
 
-.action:disabled {
-    color: GrayText;
-    cursor: not-allowed;
-}
-
-.action:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: 2px;
+.action:hover:not(:disabled) {
+    background: var(--accent-hover);
 }
 
 .error {
-    color: #a32121;
-}
-
-@media (prefers-color-scheme: dark) {
-    .error {
-        color: #ffaaaa;
-    }
+    color: var(--warning);
 }

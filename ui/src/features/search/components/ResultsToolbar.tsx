@@ -1,3 +1,4 @@
+import { Icon } from "../../../shared/components/Icon";
 import styles from "./ResultsToolbar.module.css";
 
 export type ResultsToolbarProps = {
@@ -18,16 +19,16 @@ export function ResultsToolbar({
             <button
                 type="button"
                 className={styles.action}
-                onClick={onExpandAll}
+                onClick={onCollapseAll}
             >
-                Expand all
+                <Icon name="up" size={13} /> Collapse all
             </button>
             <button
                 type="button"
                 className={styles.action}
-                onClick={onCollapseAll}
+                onClick={onExpandAll}
             >
-                Collapse all
+                <Icon name="down" size={13} /> Expand all
             </button>
         </div>
     );

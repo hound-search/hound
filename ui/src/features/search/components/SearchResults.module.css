@@ -3,9 +3,28 @@
     min-width: 0;
 }
 
-.groups {
-    display: grid;
-    gap: 1.5rem;
+.feedback,
+.outcome,
+.failure {
+    margin-top: 60px;
+    text-align: center;
+    color: var(--secondary);
+}
+
+.outcome {
+    font-size: 24px;
+}
+
+.failure {
+    padding: 10px;
+    border: 1px solid var(--warning-border);
+    border-radius: 3px;
+    background: var(--warning-bg);
+}
+
+.failure > div,
+.feedback > div {
+    justify-content: center;
 }
 
 .announcement {

@@ -1,29 +1,27 @@
 .table {
     width: 100%;
-    table-layout: fixed;
     border-collapse: collapse;
     text-align: start;
 }
 
-.table th,
+.table thead {
+    background: var(--hover);
+}
+
+.table thead th {
+    padding: 10px;
+}
+
+.table tbody th,
 .table td {
-    padding: 0.5rem;
-    border-bottom: 1px solid var(--border);
+    padding: 5px;
+    border: 1px solid var(--divider);
     vertical-align: top;
     overflow-wrap: anywhere;
 }
 
 .filename {
-    font-family: var(--mono);
+    width: 65%;
     font-weight: normal;
     white-space: pre-wrap;
-}
-
-.filename a {
-    color: inherit;
-}
-
-.filename a:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: 2px;
 }
