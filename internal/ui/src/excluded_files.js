@@ -121,8 +121,8 @@ var FilterableExcludedFiles = React.createClass({
             searching: true,
             repo: selected,
         });
-        var req = reqwest({
-            url: "api/v1/excludes",
+        reqwest({
+            url: "api/v2/excludes",
             data: { repo: repo },
             type: "json",
             success: function (data) {
@@ -130,8 +130,8 @@ var FilterableExcludedFiles = React.createClass({
                     return;
                 }
                 _this.setState({
-                    files: data,
-                    rev: req.request.getResponseHeader("X-Hound-Revision"),
+                    files: data.Files,
+                    rev: data.Revision,
                     searching: false,
                 });
             },

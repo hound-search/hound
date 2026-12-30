@@ -13,7 +13,7 @@ import (
 	"github.com/hound-search/hound/internal/searcher"
 )
 
-func TestExcludesReturnsIndexedRevision(t *testing.T) {
+func TestExcludesResponses(t *testing.T) {
 	db, src := t.TempDir(), t.TempDir()
 	if err := os.Symlink(src, filepath.Join(db, "symlink-probe")); err != nil {
 		t.Skipf("local VCS requires symlinks: %v", err)
@@ -38,21 +38,39 @@ func TestExcludesReturnsIndexedRevision(t *testing.T) {
 
 	mux := http.NewServeMux()
 	Setup(mux, map[string]*searcher.Searcher{"test": repo}, 0)
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/excludes?repo=test", nil)
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d; body: %s", rec.Code, rec.Body)
-	}
-	if rev := rec.Header().Get("X-Hound-Revision"); rev == "" || rev != repo.Rev() {
-		t.Errorf("revision = %q, want %q", rev, repo.Rev())
-	}
-	var files []index.ExcludedFile
-	if err := json.Unmarshal(rec.Body.Bytes(), &files); err != nil {
-		t.Fatal(err)
-	}
-	if len(files) != 1 || files[0].Filename != ".hidden" || files[0].Reason != "Dot files are excluded." {
-		t.Errorf("unexpected exclusions: %+v", files)
+	for _, path := range []string{"/api/v1/excludes", "/api/v2/excludes"} {
+		t.Run(path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, path+"?repo=test", nil)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d; body: %s", rec.Code, rec.Body)
+			}
+
+			if origin := rec.Header().Get("Access-Control-Allow-Origin"); origin != "*" {
+				t.Errorf("Access-Control-Allow-Origin = %q, want *", origin)
+			}
+
+			var files []index.ExcludedFile
+			if path == "/api/v2/excludes" {
+				var result struct {
+					Revision string
+					Files    []index.ExcludedFile
+				}
+				if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+					t.Fatal(err)
+				}
+				if rev := result.Revision; rev == "" || rev != repo.Rev() {
+					t.Errorf("revision = %q, want %q", rev, repo.Rev())
+				}
+				files = result.Files
+			} else if err := json.Unmarshal(rec.Body.Bytes(), &files); err != nil {
+				t.Fatal(err)
+			}
+			if len(files) != 1 || files[0].Filename != ".hidden" || files[0].Reason != "Dot files are excluded." {
+				t.Errorf("unexpected exclusions: %+v", files)
+			}
+		})
 	}
 }
 
@@ -69,13 +87,15 @@ func TestExcludesRejectsInvalidRepo(t *testing.T) {
 		{"empty repo", "?repo=", http.StatusBadRequest},
 		{"unknown repo", "?repo=unknown", http.StatusNotFound},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/api/v1/excludes"+tc.query, nil)
-			rec := httptest.NewRecorder()
-			mux.ServeHTTP(rec, req)
-			if rec.Code != tc.status {
-				t.Fatalf("status = %d, want %d; body: %s", rec.Code, tc.status, rec.Body)
-			}
-		})
+		for _, path := range []string{"/api/v1/excludes", "/api/v2/excludes"} {
+			t.Run(path+"/"+tc.name, func(t *testing.T) {
+				req := httptest.NewRequest(http.MethodGet, path+tc.query, nil)
+				rec := httptest.NewRecorder()
+				mux.ServeHTTP(rec, req)
+				if rec.Code != tc.status {
+					t.Fatalf("status = %d, want %d; body: %s", rec.Code, tc.status, rec.Body)
+				}
+			})
+		}
 	}
 }
