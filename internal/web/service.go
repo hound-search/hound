@@ -50,7 +50,7 @@ func (s *service) GetExclusions(
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Sprintf("repo %q not found", repo))
 	}
 
-	data, err := sch.ReadExcludedFiles()
+	data, _, err := sch.ReadExcludedFiles()
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, "could not read repository exclusions")
 	}

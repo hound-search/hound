@@ -108,9 +108,9 @@ export function UrlParts(repo, path, line, rev) {
 }
 
 export function UrlToRepo(repo, path, line, rev) {
-    var urlParts = UrlParts(repo, path, line, rev),
-        pattern = repo["url-pattern"];
-
-    // I'm sure there is a nicer React/jsx way to do this:
-    return ExpandVars(pattern["base-url"], urlParts);
+    var baseUrl = repo["url-pattern"]["base-url"];
+    if (!rev && baseUrl.includes("{rev}")) {
+        return undefined;
+    }
+    return ExpandVars(baseUrl, UrlParts(repo, path, line, rev));
 }

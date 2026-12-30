@@ -3,15 +3,12 @@ import reqwest from "reqwest";
 
 var ExcludedRow = React.createClass({
     render: function () {
-        var url = UrlToRepo(
-            this.props.repo,
-            this.props.file.Filename,
-            this.props.rev
-        );
+        var filename = this.props.file.Filename,
+            url = UrlToRepo(this.props.repo, filename, null, this.props.rev);
         return (
             <tr>
                 <td className="name">
-                    <a href={url}>{this.props.file.Filename}</a>
+                    {url ? <a href={url}>{filename}</a> : filename}
                 </td>
                 <td className="reason">{this.props.file.Reason}</td>
             </tr>
@@ -33,7 +30,13 @@ var ExcludedTable = React.createClass({
 
         var rows = [];
         this.props.files.forEach(function (file) {
-            rows.push(<ExcludedRow file={file} repo={_this.props.repo} />);
+            rows.push(
+                <ExcludedRow
+                    file={file}
+                    repo={_this.props.repo}
+                    rev={_this.props.rev}
+                />
+            );
         });
 
         return (
@@ -112,17 +115,25 @@ var FilterableExcludedFiles = React.createClass({
     },
 
     onRepoClick: function (repo) {
-        var _this = this;
+        var _this = this,
+            selected = this.state.repos[repo];
         _this.setState({
             searching: true,
-            repo: this.state.repos[repo],
+            repo: selected,
         });
-        reqwest({
+        var req = reqwest({
             url: "api/v1/excludes",
             data: { repo: repo },
             type: "json",
             success: function (data) {
-                _this.setState({ files: data, searching: false });
+                if (_this.state.repo !== selected) {
+                    return;
+                }
+                _this.setState({
+                    files: data,
+                    rev: req.request.getResponseHeader("X-Hound-Revision"),
+                    searching: false,
+                });
             },
             error: function (xhr, status, err) {
                 // TODO(knorton): Fix these
@@ -147,6 +158,7 @@ var FilterableExcludedFiles = React.createClass({
                         files={this.state.files}
                         searching={this.state.searching}
                         repo={this.state.repo}
+                        rev={this.state.rev}
                     />
                 </div>
             </div>
