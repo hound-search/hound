@@ -23,7 +23,8 @@ message GetExclusionsRequest {
   string repo = 1;
 }
 message GetExclusionsResponse {
-  repeated Exclusion exclusions = 1;
+  string revision = 1;
+  repeated Exclusion exclusions = 2;
 }
 
 message SearchRequest {
