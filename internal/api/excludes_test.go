@@ -13,7 +13,7 @@ import (
 	"github.com/hound-search/hound/internal/searcher"
 )
 
-func TestExcludesReturnsIndexedRevision(t *testing.T) {
+func TestExcludesResponses(t *testing.T) {
 	db, src := t.TempDir(), t.TempDir()
 	if err := os.Symlink(src, filepath.Join(db, "symlink-probe")); err != nil {
 		t.Skipf("local VCS requires symlinks: %v", err)
@@ -47,7 +47,10 @@ func TestExcludesReturnsIndexedRevision(t *testing.T) {
 				t.Fatalf("status = %d; body: %s", rec.Code, rec.Body)
 			}
 
-			var rev string
+			if origin := rec.Header().Get("Access-Control-Allow-Origin"); origin != "*" {
+				t.Errorf("Access-Control-Allow-Origin = %q, want *", origin)
+			}
+
 			var files []index.ExcludedFile
 			if path == "/api/v2/excludes" {
 				var result struct {
@@ -57,15 +60,12 @@ func TestExcludesReturnsIndexedRevision(t *testing.T) {
 				if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
 					t.Fatal(err)
 				}
-				rev, files = result.Revision, result.Files
-			} else {
-				rev = rec.Header().Get("X-Hound-Revision")
-				if err := json.Unmarshal(rec.Body.Bytes(), &files); err != nil {
-					t.Fatal(err)
+				if rev := result.Revision; rev == "" || rev != repo.Rev() {
+					t.Errorf("revision = %q, want %q", rev, repo.Rev())
 				}
-			}
-			if rev == "" || rev != repo.Rev() {
-				t.Errorf("revision = %q, want %q", rev, repo.Rev())
+				files = result.Files
+			} else if err := json.Unmarshal(rec.Body.Bytes(), &files); err != nil {
+				t.Fatal(err)
 			}
 			if len(files) != 1 || files[0].Filename != ".hidden" || files[0].Reason != "Dot files are excluded." {
 				t.Errorf("unexpected exclusions: %+v", files)

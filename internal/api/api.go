@@ -137,6 +137,7 @@ func getExcludes(w http.ResponseWriter, r *http.Request, idx map[string]*searche
 		return
 	}
 
+	// TODO(kellegous): ReadExcludedFiles should return structured data, not bytes.
 	data, rev, err := srch.ReadExcludedFiles()
 	if err != nil {
 		log.Printf("Couldn't read excluded_files.json %v\n", err)
@@ -156,8 +157,7 @@ func getExcludes(w http.ResponseWriter, r *http.Request, idx map[string]*searche
 	}
 
 	w.Header().Set("Content-Type", "application/json;charset=utf-8")
-	w.Header().Set("Access-Control-Allow", "*")
-	w.Header().Set("X-Hound-Revision", rev)
+	w.Header().Set("Access-Control-Allow-Origin", "*")
 	_, _ = w.Write(data)
 }
 
