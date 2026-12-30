@@ -149,6 +149,23 @@ func (n *Index) Files() []string {
 	return files
 }
 
+// ReadExcludedFiles reads the list of files excluded when this index was built.
+func (n *Index) ReadExcludedFiles() ([]ExcludedFile, error) {
+	n.lck.RLock()
+	defer n.lck.RUnlock()
+
+	data, err := os.ReadFile(filepath.Join(n.Ref.dir, excludedFileJsonFilename))
+	if err != nil {
+		return nil, poop.Chain(err)
+	}
+
+	var files []ExcludedFile
+	if err := json.Unmarshal(data, &files); err != nil {
+		return nil, poop.Chain(err)
+	}
+	return files, nil
+}
+
 // ReadFile returns the contents of an indexed file, as it was at index time.
 // The name is confined to the index: absolute paths and paths that escape
 // via "..", or files not accepted into the index, return os.ErrNotExist.
