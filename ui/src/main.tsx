@@ -4,7 +4,7 @@ import App from "./App.tsx";
 import { ClientProvider } from "./ClientProvider";
 import { ConfigProvider } from "./ConfigProvider";
 import { SearchProvider } from "./SearchProvider";
-import "./main.scss";
+import "./styles/global.css";
 
 createRoot(document.getElementById("root")!).render(
     <StrictMode>
