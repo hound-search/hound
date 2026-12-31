@@ -59,6 +59,7 @@ dev: node_modules/build
 
 test: $(BE_PROTOS) $(ASSETS)
 	go test -race ./...
+	node --test .agents/skills/make-release/scripts/test-preflight.mjs
 	npm test
 	cd ui && npm test
 
@@ -70,7 +71,8 @@ fmt: fmt-go node_modules/build
 	./node_modules/.bin/prettier --write \
 		'ui/**/*.{js,jsx,ts,tsx,css,scss,html,json}' \
 		'internal/ui/src/**/*.{js,jsx}' \
-		'internal/ui/static/**/*.css'
+		'internal/ui/static/**/*.css' \
+		'.agents/skills/make-release/scripts/*.mjs'
 
 fmt-go:
 	module=$$(go list -m) && \
