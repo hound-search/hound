@@ -253,3 +253,41 @@ func TestBareGitRefSelection(t *testing.T) {
 		})
 	}
 }
+
+func TestBareGitPatternChangeRebuildsIndex(t *testing.T) {
+	origin := newGitOrigin(t)
+	putGitFile(t, origin, "main.go", "package main\n")
+	putGitFile(t, origin, "tests/main_test.go", "package main\n")
+	commitGit(t, origin)
+	cfg := gitTestConfig(t, origin)
+	repo := cfg.Repos["git"]
+	testFile := filepath.Join("tests", "main_test.go")
+
+	prevDir := ""
+	for _, step := range []struct {
+		name    string
+		include []string
+		exclude []string
+		want    []string
+		reused  bool
+	}{
+		{name: "no patterns", want: []string{"main.go", testFile}},
+		{name: "empty patterns", include: []string{}, exclude: []string{}, want: []string{"main.go", testFile}, reused: true},
+		{name: "exclude added", exclude: []string{"^tests/"}, want: []string{"main.go"}},
+		{name: "exclude unchanged", exclude: []string{"^tests/"}, want: []string{"main.go"}, reused: true},
+		{name: "moved to include", include: []string{"^tests/"}, want: []string{testFile}},
+		{name: "patterns removed", want: []string{"main.go", testFile}},
+	} {
+		repo.IncludePatterns, repo.ExcludePatterns = step.include, step.exclude
+		s := buildGitSearchers(t, cfg)["git"]
+		files, dir := s.Files(), s.idx.GetDir()
+		closeGitSearcher(t, s)
+		if !slices.Equal(files, step.want) {
+			t.Fatalf("%s: files = %q, want %q", step.name, files, step.want)
+		}
+		if reused := dir == prevDir; reused != step.reused {
+			t.Fatalf("%s: index reused = %v, want %v", step.name, reused, step.reused)
+		}
+		prevDir = dir
+	}
+}
