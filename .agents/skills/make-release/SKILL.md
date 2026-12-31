@@ -1,6 +1,6 @@
 ---
 name: make-release
-description: Draft Hound release notes for a version or a major, minor, or patch bump, then tag and publish the GitHub release only after the user says "ship it".
+description: Drafts Hound release notes, then tags and publishes the GitHub release only after the user says "ship it". Use when asked to prepare an explicit Hound version or a major, minor, or patch release, draft release notes, publish an approved release, or resume an interrupted release.
 ---
 
 # Make a Hound release
