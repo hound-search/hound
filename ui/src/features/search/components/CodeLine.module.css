@@ -1,0 +1,44 @@
+.line {
+    display: flex;
+    min-width: max-content;
+    font: 14px var(--mono);
+    white-space: pre;
+    tab-size: 4;
+}
+
+.number {
+    flex: 0 0 auto;
+    min-width: var(--code-line-number-width, 5ch);
+    padding: 3px 5px 3px 0;
+    border-inline-end: 1px solid var(--divider);
+    color: var(--secondary);
+    text-align: right;
+    text-decoration: none;
+    user-select: none;
+}
+
+a.number {
+    text-decoration: underline;
+}
+
+a.number:hover {
+    background: var(--hover);
+}
+
+a.number:focus-visible {
+    outline-offset: -2px;
+}
+
+.content {
+    padding: 3px 5px;
+    font: inherit;
+    white-space: pre;
+}
+
+.line:first-child > * {
+    padding-top: 8px;
+}
+
+.line:last-child > * {
+    padding-bottom: 8px;
+}

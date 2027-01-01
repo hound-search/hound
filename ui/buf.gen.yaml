@@ -1,0 +1,6 @@
+version: v2
+# Run from the repository root via `npm run generate` in ui/.
+plugins:
+  - local: [node, ui/node_modules/@bufbuild/protoc-gen-es/bin/protoc-gen-es]
+    out: ui/src/gen
+    opt: target=ts

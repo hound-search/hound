@@ -1,46 +1,90 @@
-CMDS := $(GOPATH)/bin/houndd $(GOPATH)/bin/hound
+BE_PROTOS := \
+	hound.pb.go \
+	houndconnect/hound.connect.go
 
-SRCS := $(shell find . -type f -name '*.go')
+FE_PROTOS := \
+	ui/src/gen/hound_pb.ts
 
-WEBPACK_ARGS := -p
+SRCS := $(filter-out $(BE_PROTOS),$(patsubst ./%,%,$(shell find . -type f -name '*.go'))) $(BE_PROTOS)
+UI := $(shell find internal/ui/src internal/ui/static -type f)
+
+WEBPACK_ARGS := --mode production
 ifdef DEBUG
-	WEBPACK_ARGS := -d
+	WEBPACK_ARGS := --mode development
 endif
 
-ALL: $(CMDS)
+ASSETS := internal/ui/dist_v1/.build \
+		  internal/ui/dist_v2/index.html
 
-ui: ui/bindata.go
+ALL: bin/hound bin/houndd
 
-node_modules:
+.PHONY: all ui proto dev test lint fmt fmt-go clean validate always-build
+
+ui: $(ASSETS)
+
+proto: $(BE_PROTOS) $(FE_PROTOS)
+
+# A multi-target pattern rule tells Make that one invocation writes both files.
+%.pb.go houndconnect/%.connect.go: %.proto buf.yaml buf.gen.yaml go.mod go.sum
+	go tool buf generate --path $<
+	touch $*.pb.go houndconnect/$*.connect.go
+
+$(FE_PROTOS): hound.proto buf.yaml ui/buf.gen.yaml go.mod go.sum ui/node_modules/.build
+	cd ui && npm run generate
+	touch $@
+
+# Use a stamp to track when npm install completed.
+node_modules/build: package.json package-lock.json
 	npm install
+	date -u >> $@
 
-$(GOPATH)/bin/houndd: ui/bindata.go $(SRCS)
-	go install github.com/hound-search/hound/cmds/houndd
+bin/houndd: always-build Makefile $(SRCS) $(ASSETS)
+	go build -o $@ ./cmd/houndd
 
-$(GOPATH)/bin/hound: ui/bindata.go $(SRCS)
-	go install github.com/hound-search/hound/cmds/hound
+bin/hound: always-build Makefile $(SRCS)
+	go build -o $@ ./cmd/hound
 
-.build/bin/go-bindata:
-	GOPATH=`pwd`/.build go get github.com/go-bindata/go-bindata/...
-
-ui/bindata.go: .build/bin/go-bindata node_modules $(wildcard ui/assets/**/*)
-	rsync -r ui/assets/* .build/ui
+internal/ui/dist_v1/.build: node_modules/build $(UI) webpack.config.js
 	npx webpack $(WEBPACK_ARGS)
-	$< -o $@ -pkg ui -prefix .build/ui -nomemcopy .build/ui/...
+	touch $@
 
-dev: ALL
-	npm install
+internal/ui/dist_v2/index.html: ui/node_modules/.build $(FE_PROTOS) $(shell find ui -path ui/node_modules -prune -o -type f -print)
+	cd ui && npm run build
 
-test:
-	go test github.com/hound-search/hound/...
+ui/node_modules/.build: ui/package.json ui/package-lock.json
+	cd ui && npm install
+	touch $@
+
+dev: node_modules/build
+
+test: $(BE_PROTOS) $(ASSETS)
+	go test -race ./...
+	node --test .agents/skills/make-release/scripts/test-preflight.mjs
 	npm test
+	cd ui && npm test
 
-lint:
-	export GO111MODULE=on
-	go get github.com/golangci/golangci-lint/cmd/golangci-lint
-	export GOPATH=/tmp/gopath
-	export PATH=$GOPATH/bin:$PATH
-	golangci-lint run ./...
+lint: $(BE_PROTOS) $(ASSETS)
+	go tool golangci-lint run ./...
+	cd ui && npm run lint
+
+fmt: fmt-go node_modules/build
+	./node_modules/.bin/prettier --write \
+		'ui/**/*.{js,jsx,ts,tsx,css,scss,html,json}' \
+		'internal/ui/src/**/*.{js,jsx}' \
+		'internal/ui/static/**/*.css' \
+		'.agents/skills/make-release/scripts/*.mjs'
+
+fmt-go:
+	module=$$(go list -m) && \
+	find cmd internal \( -name .git -o -name node_modules -o -name vendor \) -prune -o \
+		-type f -name '*.go' \
+		-exec go tool goimports -local "$$module/" -w {} +
+
+validate: test lint
 
 clean:
-	rm -rf .build node_modules
+	rm -rf bin internal/ui/dist_v1 internal/ui/dist_v2
+	rm -f $(BE_PROTOS) $(FE_PROTOS)
+
+nuke: clean
+	rm -rf node_modules ui/node_modules

@@ -1,9 +1,14 @@
+/bin
 /.vagrant
 /node_modules
+/ui/node_modules
 .DS_Store
 *.exe
 /db
 /data
 /.idea
 dist/
+/internal/ui/dist
+/internal/ui/dist_v1
+/internal/ui/dist_v2
 config.json

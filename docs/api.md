@@ -10,8 +10,7 @@ API
 For example using cURL to search for `foobar` in Hound:
 
 ```console
-https://hound.examplle.com/api/v1/search?repos=Hound&q=foobar
-...
+curl 'https://hound.example.com/api/v1/search?repos=Hound&q=foobar'
 ```
 
 ## `/api/v1/excludes` returns list of excluded files
@@ -20,12 +19,17 @@ https://hound.examplle.com/api/v1/search?repos=Hound&q=foobar
 
 ## `/healthz` health-check
 
-As configured by `health-check-uri` in the configuration. Defaults to `healthz`.
+As configured by `health-check-uri` in the configuration. Defaults to `/healthz`.
 
 ## `/metrics` Prometheus metrics
 
-Returns the default Prometheus Go-metrics and some custom values on number and
-duration of search requests.
+The endpoint is available while indexes are building. The path defaults to
+`/metrics` and can be changed using `metrics-uri` in the configuration.
+
+It returns the default Prometheus Go metrics plus search duration across all
+selected repositories, per-repository search duration, and files opened per
+repository. These search metrics cover both the legacy HTTP API and the
+Hound RPC API.
 
 To get the number of searches as a five-minute running average:
 

@@ -1,0 +1,33 @@
+.pagination {
+    min-width: 0;
+    margin-block-start: 10px;
+}
+
+.status,
+.error {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.status {
+    color: var(--secondary);
+    font-size: 12px;
+}
+
+.action {
+    width: 100%;
+    min-height: 55px;
+    margin-block: 4px;
+    padding: 6px 10px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 14px;
+}
+
+.action:hover:not(:disabled) {
+    background: var(--accent-hover);
+}
+
+.error {
+    color: var(--warning);
+}

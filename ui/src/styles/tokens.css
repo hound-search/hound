@@ -1,0 +1,52 @@
+:root {
+    color-scheme: light dark;
+    --text: #333;
+    --muted: #666;
+    --secondary: #767676;
+    --icon: #999;
+    --bg: #fff;
+    --surface: #f5f5f5;
+    --hover: #eee;
+    --border: #d8d8d8;
+    --input-border: #ccc;
+    --divider: #eee;
+    --accent: #007acc;
+    --accent-hover: #006bb3;
+    --accent-text: #fff;
+    --link: #007acc;
+    --focus: #0089e6;
+    --shadow: 0 1px 6px rgb(0 0 0 / 20%);
+    --badge: #757575;
+    --match: #ffffc5;
+    --match-text: #333;
+    --warning: #795a2b;
+    --warning-bg: #fcf8e3;
+    --warning-border: #faebcc;
+    --mono: Consolas, "Liberation Mono", Menlo, Courier, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --text: #e3e9ef;
+        --muted: #bbc6d2;
+        --secondary: #a9b5c2;
+        --icon: #97a6b7;
+        --bg: #161b22;
+        --surface: #222a34;
+        --hover: #2c3744;
+        --border: #3b4654;
+        --input-border: #505d6d;
+        --divider: #303a46;
+        --accent: #1479bf;
+        --accent-hover: #0f6da9;
+        --link: #76bcf5;
+        --focus: #73baff;
+        --shadow: 0 1px 6px rgb(0 0 0 / 55%);
+        --badge: #505d6d;
+        --match: #644e18;
+        --match-text: #fff2bf;
+        --warning: #f3d39e;
+        --warning-bg: #32281b;
+        --warning-border: #5b4730;
+    }
+}

@@ -1,0 +1,42 @@
+.bar,
+.stats,
+.metric {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.bar {
+    box-sizing: border-box;
+    width: 95%;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin: 0 auto 40px;
+    padding: 9px 5px;
+    color: var(--secondary);
+    font-size: 12px;
+}
+
+.stats {
+    gap: 4px 8px;
+    margin: 0;
+}
+
+.metric {
+    gap: 0 4px;
+}
+
+.metric + .metric::before {
+    content: "/" / "";
+    margin-inline-end: 4px;
+}
+
+.metric dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.exclusionsLink {
+    color: inherit;
+}

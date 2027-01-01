@@ -1,0 +1,40 @@
+.repository,
+.file {
+    min-width: 0;
+}
+
+.repository + .repository {
+    margin-top: 100px;
+}
+
+.heading {
+    margin: 0 0 10px;
+    color: var(--secondary);
+    font-size: 24px;
+    font-weight: normal;
+}
+
+.action {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 100%;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    text-align: start;
+}
+
+.action svg {
+    flex: none;
+}
+
+.repoIcon {
+    color: var(--icon);
+}
+
+.files {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}

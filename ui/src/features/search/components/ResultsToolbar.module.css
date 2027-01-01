@@ -1,0 +1,22 @@
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+    padding: 5px 0 12px;
+}
+
+.action {
+    padding: 3px 6px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.action:hover {
+    background: var(--hover);
+}
+
+.action svg {
+    vertical-align: -0.15em;
+}

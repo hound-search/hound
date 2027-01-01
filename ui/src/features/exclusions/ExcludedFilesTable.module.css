@@ -1,0 +1,27 @@
+.table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: start;
+}
+
+.table thead {
+    background: var(--hover);
+}
+
+.table thead th {
+    padding: 10px;
+}
+
+.table tbody th,
+.table td {
+    padding: 5px;
+    border: 1px solid var(--divider);
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.filename {
+    width: 65%;
+    font-weight: normal;
+    white-space: pre-wrap;
+}

@@ -1,20 +1,23 @@
-FROM alpine:3.11.7
+FROM node:26-alpine3.24 AS node
+FROM golang:1.27-alpine3.24 AS build
 
-ENV GOPATH /go
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN apk add --no-cache build-base git rsync \
+    && ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
-COPY . /go/src/github.com/hound-search/hound
+WORKDIR /src
+COPY . /src
+RUN make
 
-RUN apk update \
-	&& apk add go git subversion libc-dev mercurial bzr openssh tini build-base\
-	&& cd /go/src/github.com/hound-search/hound \
-	&& go mod download \
-	&& go install github.com/hound-search/hound/cmds/houndd \
-	&& apk del go build-base \
-	&& rm -f /var/cache/apk/* \
-	&& rm -rf /go/src /go/pkg
+FROM alpine:3.24
+
+RUN apk add --no-cache git subversion mercurial breezy openssh tini
+COPY --from=build /src/bin/houndd /bin/houndd
 
 VOLUME ["/data"]
 
 EXPOSE 6080
 
-ENTRYPOINT ["/sbin/tini", "--", "/go/bin/houndd", "-conf", "/data/config.json"]
+ENTRYPOINT ["/sbin/tini", "--", "/bin/houndd", "--conf", "/data/config.json"]

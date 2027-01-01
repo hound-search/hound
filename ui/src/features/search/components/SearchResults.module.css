@@ -1,0 +1,38 @@
+.results,
+.groups {
+    min-width: 0;
+}
+
+.feedback,
+.outcome,
+.failure {
+    margin-top: 60px;
+    text-align: center;
+    color: var(--secondary);
+}
+
+.outcome {
+    font-size: 24px;
+}
+
+.failure {
+    padding: 10px;
+    border: 1px solid var(--warning-border);
+    border-radius: 3px;
+    background: var(--warning-bg);
+}
+
+.failure > div,
+.feedback > div {
+    justify-content: center;
+}
+
+.announcement {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

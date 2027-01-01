@@ -1,0 +1,52 @@
+.advanced {
+    box-sizing: border-box;
+    width: 95%;
+    margin-inline: auto;
+    padding: 4px 8px;
+    background: var(--bg);
+    box-shadow: var(--shadow);
+    color: var(--secondary);
+    font-size: 12px;
+    line-height: 1.5rem;
+}
+
+.toggle {
+    display: block;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    text-align: start;
+}
+
+.toggle svg {
+    vertical-align: middle;
+}
+
+.panel:not([hidden]) {
+    display: grid;
+    gap: 8px;
+    padding-block: 4px 10px;
+}
+
+.pathField,
+.checkbox {
+    display: grid;
+    grid-template-columns: min(110px, 35%) minmax(0, 1fr);
+    align-items: baseline;
+}
+
+.pathInput {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    padding: 0 10px;
+    border: 1px solid var(--input-border);
+    background: var(--bg);
+    color: var(--muted);
+    line-height: 24px;
+}
+
+.checkbox input {
+    justify-self: start;
+    margin: 0;
+}

@@ -1,0 +1,10 @@
+.text {
+    white-space: pre;
+    font: inherit;
+}
+
+.match {
+    background: var(--match);
+    color: var(--match-text);
+    font-weight: bold;
+}

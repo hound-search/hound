@@ -1,0 +1,33 @@
+.page {
+    min-width: 0;
+}
+
+.repositories {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 5px;
+}
+
+.repository {
+    padding: 4px 8px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.repository:hover {
+    background: var(--accent-hover);
+}
+
+.repository[aria-pressed="true"] {
+    background: var(--badge);
+}
+
+@media (forced-colors: active) {
+    .repository[aria-pressed="true"] {
+        border-color: Highlight;
+        color: Highlight;
+    }
+}

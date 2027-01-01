@@ -1,87 +1,198 @@
-on: [push]
+# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-go
+name: Go
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
-  go-build:
+  build:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        go: ["1.18", "1.17", "1.14"]
+        go: ["1.27"]
     steps:
-      - uses: actions/checkout@v2.3.4
-      - uses: actions/setup-go@v2
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+      - uses: actions/setup-go@v5
         with:
           go-version: ${{ matrix.go }}
-      - run: go build -x -work ./cmds/...
-  node-build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2.3.4
-      - uses: actions/setup-node@v1
-        with:
-          node-version: "10.x"
-      - run: npm install
+      - run: make
+
   docker-build:
     name: Create docker image
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !github.event.deleted)
+    outputs:
+      publish: ${{ steps.prep.outputs.publish }}
+      image: ${{ steps.prep.outputs.image }}
+      digest: ${{ steps.image.outputs.digest }}
+      version: ${{ steps.prep.outputs.version }}
     steps:
-      - uses: actions/checkout@v2.3.4
       - name: Prepare
         id: prep
         run: |
-          DOCKER_IMAGE=ghcr.io/${{ github.repository_owner }}/hound
-          VERSION=latest
-          if [[ $GITHUB_REF == refs/tags/* ]]; then
-            VERSION=${GITHUB_REF#refs/tags/v}
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/hound" >> "$GITHUB_OUTPUT"
+          build=false
+          publish=false
+          if [[ $GITHUB_EVENT_NAME != push ]]; then
+            build=true
+          elif [[ $GITHUB_REF == refs/heads/main ]]; then
+            build=true
+            publish=true
+          elif [[ $GITHUB_REF_NAME =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            if jq -e '.created' "$GITHUB_EVENT_PATH" > /dev/null; then
+              build=true
+              publish=true
+              echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            fi
           fi
-          TAGS="${DOCKER_IMAGE}:${VERSION}"
-          if [[ $VERSION =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
-            TAGS="$TAGS,${DOCKER_IMAGE}:latest"
-          fi
-          echo ::set-output name=tags::${TAGS}
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.prep.outputs.build == 'true'
+        with:
+          fetch-depth: 0
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v1
+        if: steps.prep.outputs.build == 'true'
+        uses: docker/setup-qemu-action@v3
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v1
-      - name: Login to GitHub Packages Docker Registry
-        uses: docker/login-action@v1
+        if: steps.prep.outputs.build == 'true'
+        uses: docker/setup-buildx-action@v3
+      - name: Log in to GitHub Container Registry
+        if: steps.prep.outputs.publish == 'true'
+        uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Push to GitHub Packages
-        uses: docker/build-push-action@v2
+      - name: Build image
+        if: steps.prep.outputs.build == 'true'
+        id: image
+        uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           file: ./Dockerfile
-          push: true
-          tags: ${{ steps.prep.outputs.tags }}
+          outputs: ${{ steps.prep.outputs.publish == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', steps.prep.outputs.image) || '' }}
+
+  publish:
+    name: Publish docker image tags
+    needs: docker-build
+    if: needs.docker-build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: hound-image-publish
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish image tags
+        shell: bash
+        env:
+          IMAGE: ${{ needs.docker-build.outputs.image }}
+          DIGEST: ${{ needs.docker-build.outputs.digest }}
+          VERSION: ${{ needs.docker-build.outputs.version }}
+        run: |
+          source_image="$IMAGE@$DIGEST"
+          if [[ $GITHUB_REF == refs/heads/main ]]; then
+            main_ref=$(git ls-remote --exit-code origin refs/heads/main)
+            if [[ ${main_ref%%$'\t'*} == "$GITHUB_SHA" ]]; then
+              docker buildx imagetools create --tag "$IMAGE:main" "$source_image"
+            fi
+            exit 0
+          fi
+
+          release_refs=$(git ls-remote origin "$GITHUB_REF" "$GITHUB_REF^{}")
+          # Prefer the peeled commit for an annotated tag.
+          release_commit=$(awk -v ref="$GITHUB_REF" '
+            $2 == ref { tag = $1 }
+            $2 == ref "^{}" { peeled = $1 }
+            END { print (peeled ? peeled : tag) }
+          ' <<< "$release_refs")
+          if [[ $release_commit != "$(git rev-parse HEAD)" ]]; then
+            echo "Release tag no longer points to the built commit: $GITHUB_REF"
+            exit 0
+          fi
+          # Compare stable release versions numerically.
+          latest_version=$(git ls-remote --tags --refs origin |
+            cut -f 2 |
+            sed -nE 's@^refs/tags/v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$@\1@p' |
+            sort -V | tail -n 1)
+          tags=(--tag "$IMAGE:$VERSION")
+          if [[ $VERSION == "$latest_version" ]]; then
+            tags+=(--tag "$IMAGE:latest")
+          fi
+          docker buildx imagetools create "${tags[@]}" "$source_image"
+
   golangci:
     name: lint
+    runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        go: ["1.18"]
-        os: [ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+        go: ["1.27"]
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-go@v3
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+      - uses: actions/setup-go@v5
         with:
           go-version: ${{ matrix.go }}
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@v3
-        with:
-          version: v1.46.2
+      - run: make lint
 
-  go-test:
+  test:
     strategy:
+      fail-fast: false
       matrix:
-        go: ["1.18", "1.17", "1.14"]
+        go: ["1.27"]
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v2.3.4
-      - uses: actions/setup-go@v2
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+      - uses: actions/setup-go@v5
         with:
           go-version: ${{ matrix.go }}
-      - run: go test -race ./...
-  # There are no npm tests, yet.
+      - name: Install Make on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install make --yes --no-progress
+      - run: make test SHELL=bash

@@ -1,0 +1,39 @@
+.field {
+    display: grid;
+    grid-template-columns: min(110px, 35%) minmax(0, 1fr);
+    align-items: baseline;
+}
+
+.hint,
+.select,
+.clear {
+    grid-column: 2;
+}
+
+.hint {
+    margin: 0;
+    line-height: 1.4;
+}
+
+.select {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin-block: 4px;
+    padding: 5px;
+    border: 1px solid var(--input-border);
+    background: var(--bg);
+    color: var(--muted);
+}
+
+.clear {
+    justify-self: start;
+    max-width: 100%;
+    padding: 3px 6px;
+    background: var(--surface);
+    color: var(--muted);
+}
+
+.clear:hover:not(:disabled) {
+    background: var(--hover);
+}

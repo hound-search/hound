@@ -2,6 +2,8 @@
 // https://jestjs.io/docs/en/configuration.html
 
 module.exports = {
+    // The modern UI has its own Vitest suite.
+    testPathIgnorePatterns: ["/node_modules/", "<rootDir>/ui/"],
     // All imported modules in your tests should be mocked automatically
     // automock: false,
 
@@ -82,9 +84,7 @@ module.exports = {
     // moduleNameMapper: {},
 
     // An array of regexp pattern strings, matched against all module paths before considered 'visible' to the module loader
-    modulePathIgnorePatterns: [
-        "db"
-    ],
+    modulePathIgnorePatterns: ["<rootDir>/data/", "<rootDir>/db/"],
 
     // Activates notifications for test results
     // notify: false,
