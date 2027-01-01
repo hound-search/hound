@@ -151,7 +151,7 @@ func TestMetricsWhileIndexing(t *testing.T) {
 				t.Fatalf("metrics status = %d, want 200; body: %s", rec.Code, rec.Body)
 			}
 			body := rec.Body.String()
-			for _, metric := range []string{"go_goroutines ", "hound_search_request_duration_seconds_count "} {
+			for _, metric := range []string{"go_goroutines ", "hound_search_all_duration_seconds_count "} {
 				if !strings.Contains(body, metric) {
 					t.Errorf("metrics response missing %q", metric)
 				}

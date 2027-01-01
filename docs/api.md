@@ -33,9 +33,9 @@ histograms covering both the legacy HTTP API and the Hound RPC API:
 
 | Metric | What it measures | Labels |
 | --- | --- | --- |
-| `hound_search_request_duration_seconds` | Wall-clock time spent searching all selected repositories for one request, excluding HTTP and response processing. | None |
-| `hound_search_index_duration_seconds` | Time spent searching one repository index. | `repository` |
-| `hound_search_files_opened` | Number of files opened during one successful search of a repository index. | `repository` |
+| `hound_search_all_duration_seconds` | Wall-clock time spent searching all selected repositories for one request, excluding HTTP and response processing. | None |
+| `hound_search_repo_duration_seconds` | Time spent searching one repository index. | `repository` |
+| `hound_search_repo_files_opened` | Number of files opened during one successful search of a repository index. | `repository` |
 
 The `repository` label uses names from the Hound configuration, not repository
 URLs, search terms, or filenames. Each searched repository adds a set of
@@ -44,5 +44,5 @@ histogram series, so setups with many repositories will export more series.
 To get searches per second over the past five minutes:
 
 ```promql
-rate(hound_search_request_duration_seconds_count[5m])
+rate(hound_search_all_duration_seconds_count[5m])
 ```

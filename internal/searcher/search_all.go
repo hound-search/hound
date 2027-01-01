@@ -13,15 +13,15 @@ import (
 
 var (
 	searchRequestDuration = promauto.NewHistogram(prometheus.HistogramOpts{
-		Name: "hound_search_request_duration_seconds",
+		Name: "hound_search_all_duration_seconds",
 		Help: "Time spent searching all selected repositories for one search request in seconds.",
 	})
 	searchIndexDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
-		Name: "hound_search_index_duration_seconds",
+		Name: "hound_search_repo_duration_seconds",
 		Help: "Time spent searching one repository index in seconds.",
 	}, []string{"repository"})
 	searchIndexFilesOpened = promauto.NewHistogramVec(prometheus.HistogramOpts{
-		Name:    "hound_search_files_opened",
+		Name:    "hound_search_repo_files_opened",
 		Help:    "Number of files opened during one successful search of a repository index.",
 		Buckets: prometheus.ExponentialBuckets(1, 2, 10),
 	}, []string{"repository"})
