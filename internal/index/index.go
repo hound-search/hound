@@ -145,6 +145,13 @@ func (n *Index) GetDir() string {
 	return n.Ref.dir
 }
 
+// NumFiles returns the number of files in this index.
+func (n *Index) NumFiles() int {
+	n.lck.RLock()
+	defer n.lck.RUnlock()
+	return n.idx.NumNames()
+}
+
 // Files returns the names of all files in this index.
 func (n *Index) Files() []string {
 	n.lck.RLock()

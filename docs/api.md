@@ -28,17 +28,24 @@ or set `"metrics": {"path": "/monitoring/metrics"}` to use a custom path. The
 endpoint is available while indexes are building and is disabled by default.
 See [Metrics options](config-options.md#metrics-options).
 
-The endpoint returns the default Prometheus Go metrics and two per-repository
-search histograms. Both cover legacy HTTP, RPC, and MCP searches:
+The endpoint returns the default Prometheus Go metrics and Hound's
+per-repository search and index build histograms. The search histograms cover
+legacy HTTP, RPC, and MCP searches:
 
 | Metric | What it measures | Labels |
 | --- | --- | --- |
 | `hound_search_repo_duration_seconds` | Time spent searching one repository index. | `repository` |
 | `hound_search_repo_files_opened` | Number of files opened during one successful search of a repository index. | `repository` |
+| `hound_search_index_build_duration_seconds` | Time spent attempting to build one repository index, including failed attempts. | `repository` |
+| `hound_search_index_build_files_indexed` | Number of searchable files in one successfully built index, excluding skipped files. | `repository` |
+
+Build observations cover fresh indexes at startup and later rebuilds. They
+exclude VCS fetching and reuse of an existing index.
 
 The `repository` label uses names from the Hound configuration, not repository
-URLs, search terms, or filenames. Each searched repository adds a set of
-histogram series, so setups with many repositories will export more series.
+URLs, search terms, or filenames. Each repository with search or build
+observations adds histogram series, so setups with many repositories will
+export more series.
 
 To get searches per second by repository over the past five minutes:
 
