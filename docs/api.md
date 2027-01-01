@@ -28,13 +28,21 @@ or set `"metrics": {"path": "/monitoring/metrics"}` to use a custom path. The
 endpoint is available while indexes are building and is disabled by default.
 See [Metrics options](config-options.md#metrics-options).
 
-It returns the default Prometheus Go metrics plus search duration across all
-selected repositories, per-repository search duration, and files opened per
-repository. These search metrics cover both the legacy HTTP API and the
-Hound RPC API.
+The endpoint returns the default Prometheus Go metrics and three search
+histograms covering both the legacy HTTP API and the Hound RPC API:
 
-To get the number of searches as a five-minute running average:
+| Metric | What it measures | Labels |
+| --- | --- | --- |
+| `hound_search_request_duration_seconds` | Wall-clock time spent searching all selected repositories for one request, excluding HTTP and response processing. | None |
+| `hound_search_index_duration_seconds` | Time spent searching one repository index. | `repository` |
+| `hound_search_files_opened` | Number of files opened during one successful search of a repository index. | `repository` |
 
-```
-rate(hound_api_search_all_duration_seconds_count[5m])
+The `repository` label uses names from the Hound configuration, not repository
+URLs, search terms, or filenames. Each searched repository adds a set of
+histogram series, so setups with many repositories will export more series.
+
+To get searches per second over the past five minutes:
+
+```promql
+rate(hound_search_request_duration_seconds_count[5m])
 ```

@@ -110,8 +110,11 @@ func TestSearchRPC(t *testing.T) {
 	t.Run("repository search metrics", func(t *testing.T) {
 		body := get(t, s, s.cfg.Metrics.Path).Body.String()
 		for _, metric := range []string{
-			`hound_api_search_idx_duration_seconds_count{index="example"} `,
-			`hound_api_search_idx_files_opened_count{index="example"} `,
+			"# TYPE hound_search_request_duration_seconds histogram\n",
+			"# TYPE hound_search_index_duration_seconds histogram\n",
+			"# TYPE hound_search_files_opened histogram\n",
+			`hound_search_index_duration_seconds_count{repository="example"} `,
+			`hound_search_files_opened_count{repository="example"} `,
 		} {
 			if !strings.Contains(body, metric) {
 				t.Errorf("metrics response missing %q", metric)

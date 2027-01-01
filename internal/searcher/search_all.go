@@ -13,18 +13,18 @@ import (
 
 var (
 	searchRequestDuration = promauto.NewHistogram(prometheus.HistogramOpts{
-		Name: "hound_api_search_all_duration_seconds",
-		Help: "Search latency across all selected repositories in seconds.",
+		Name: "hound_search_request_duration_seconds",
+		Help: "Time spent searching all selected repositories for one search request in seconds.",
 	})
 	searchIndexDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
-		Name: "hound_api_search_idx_duration_seconds",
-		Help: "Single index search latency in seconds.",
-	}, []string{"index"})
+		Name: "hound_search_index_duration_seconds",
+		Help: "Time spent searching one repository index in seconds.",
+	}, []string{"repository"})
 	searchIndexFilesOpened = promauto.NewHistogramVec(prometheus.HistogramOpts{
-		Name:    "hound_api_search_idx_files_opened",
-		Help:    "Files opened during a single index search.",
+		Name:    "hound_search_files_opened",
+		Help:    "Number of files opened during one successful search of a repository index.",
 		Buckets: prometheus.ExponentialBuckets(1, 2, 10),
-	}, []string{"index"})
+	}, []string{"repository"})
 )
 
 type RepoSearchResult struct {
