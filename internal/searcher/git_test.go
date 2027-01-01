@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -266,19 +267,19 @@ func TestBareGitPatternChangeRebuildsIndex(t *testing.T) {
 	prevDir := ""
 	for _, step := range []struct {
 		name    string
-		include []string
-		exclude []string
+		include []*regexp.Regexp
+		exclude []*regexp.Regexp
 		want    []string
 		reused  bool
 	}{
 		{name: "no patterns", want: []string{"main.go", testFile}},
-		{name: "empty patterns", include: []string{}, exclude: []string{}, want: []string{"main.go", testFile}, reused: true},
-		{name: "exclude added", exclude: []string{"^tests/"}, want: []string{"main.go"}},
-		{name: "exclude unchanged", exclude: []string{"^tests/"}, want: []string{"main.go"}, reused: true},
-		{name: "moved to include", include: []string{"^tests/"}, want: []string{testFile}},
+		{name: "empty patterns", include: []*regexp.Regexp{}, exclude: []*regexp.Regexp{}, want: []string{"main.go", testFile}, reused: true},
+		{name: "exclude added", exclude: []*regexp.Regexp{regexp.MustCompile("^tests/")}, want: []string{"main.go"}},
+		{name: "exclude unchanged", exclude: []*regexp.Regexp{regexp.MustCompile("^tests/")}, want: []string{"main.go"}, reused: true},
+		{name: "moved to include", include: []*regexp.Regexp{regexp.MustCompile("^tests/")}, want: []string{testFile}},
 		{name: "patterns removed", want: []string{"main.go", testFile}},
 	} {
-		repo.IncludePatterns, repo.ExcludePatterns = step.include, step.exclude
+		repo.Include, repo.Exclude = step.include, step.exclude
 		s := buildGitSearchers(t, cfg)["git"]
 		files, dir := s.Files(), s.idx.GetDir()
 		closeGitSearcher(t, s)
