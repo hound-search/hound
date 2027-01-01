@@ -25,10 +25,17 @@ import (
 	"github.com/hound-search/hound/internal/index"
 )
 
-var searchRepoDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
-	Name: "hound_search_repo_duration_seconds",
-	Help: "Time spent searching one repository index in seconds.",
-}, []string{"repository"})
+var (
+	searchRepoDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name: "hound_search_repo_duration_seconds",
+		Help: "Time spent searching one repository index in seconds.",
+	}, []string{"repository"})
+	searchRepoFilesOpened = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "hound_search_repo_files_opened",
+		Help:    "Number of files opened during one successful search of a repository index.",
+		Buckets: prometheus.ExponentialBuckets(1, 2, 10),
+	}, []string{"repository"})
+)
 
 type Searcher struct {
 	repoName string
@@ -135,9 +142,14 @@ func (s *Searcher) Search(pat string, opt *index.SearchOptions) (*index.SearchRe
 }
 
 // SearchContext searches the current index and checks for cancellation during the scan.
-func (s *Searcher) SearchContext(ctx context.Context, pat string, opt *index.SearchOptions) (*index.SearchResponse, error) {
+func (s *Searcher) SearchContext(ctx context.Context, pat string, opt *index.SearchOptions) (res *index.SearchResponse, err error) {
 	timer := prometheus.NewTimer(searchRepoDuration.WithLabelValues(s.repoName))
-	defer timer.ObserveDuration()
+	defer func() {
+		timer.ObserveDuration()
+		if err == nil && res != nil {
+			searchRepoFilesOpened.WithLabelValues(s.repoName).Observe(float64(res.FilesOpened))
+		}
+	}()
 
 	s.lck.RLock()
 	defer s.lck.RUnlock()

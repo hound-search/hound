@@ -154,35 +154,36 @@ func TestToolsDeclareOutputSchemas(t *testing.T) {
 	}
 }
 
-func TestSearchRecordsRepoDuration(t *testing.T) {
+func TestSearchRecordsRepoMetrics(t *testing.T) {
 	f := setup(t)
-	count := func() uint64 {
+	counts := func() map[string]uint64 {
 		t.Helper()
 		families, err := prometheus.DefaultGatherer.Gather()
 		if err != nil {
 			t.Fatal(err)
 		}
+		got := make(map[string]uint64)
 		for _, family := range families {
-			if family.GetName() != "hound_search_repo_duration_seconds" {
-				continue
-			}
 			for _, metric := range family.GetMetric() {
 				for _, label := range metric.GetLabel() {
 					if label.GetName() == "repository" && label.GetValue() == "demo" {
-						return metric.GetHistogram().GetSampleCount()
+						got[family.GetName()] = metric.GetHistogram().GetSampleCount()
 					}
 				}
 			}
 		}
-		return 0
+		return got
 	}
 
-	before := count()
+	before := counts()
 	if text, isErr := f.call(t, "search", map[string]any{"query": "hello hound"}, nil); isErr {
 		t.Fatalf("search error: %s", text)
 	}
-	if got := count(); got != before+1 {
-		t.Errorf("repository search observations = %d, want %d", got, before+1)
+	after := counts()
+	for _, name := range []string{"hound_search_repo_duration_seconds", "hound_search_repo_files_opened"} {
+		if got, want := after[name], before[name]+1; got != want {
+			t.Errorf("%s observations = %d, want %d", name, got, want)
+		}
 	}
 }
 

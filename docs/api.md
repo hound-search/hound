@@ -29,8 +29,7 @@ endpoint is available while indexes are building and is disabled by default.
 See [Metrics options](config-options.md#metrics-options).
 
 The endpoint returns the default Prometheus Go metrics and two per-repository
-search histograms. Both cover the legacy HTTP and Hound RPC search APIs;
-the duration histogram also covers MCP searches:
+search histograms. Both cover legacy HTTP, RPC, and MCP searches:
 
 | Metric | What it measures | Labels |
 | --- | --- | --- |

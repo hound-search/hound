@@ -4,18 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promauto"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/hound-search/hound/internal/index"
 )
-
-var searchIndexFilesOpened = promauto.NewHistogramVec(prometheus.HistogramOpts{
-	Name:    "hound_search_repo_files_opened",
-	Help:    "Number of files opened during one successful search of a repository index.",
-	Buckets: prometheus.ExponentialBuckets(1, 2, 10),
-}, []string{"repository"})
 
 type RepoSearchResult struct {
 	Repo     string
@@ -56,7 +48,6 @@ func SearchAll(
 				if err != nil {
 					return &RepoSearchError{Repo: repo, Err: err}
 				}
-				searchIndexFilesOpened.WithLabelValues(repo).Observe(float64(res.FilesOpened))
 				responses[i] = RepoSearchResult{Repo: repo, Response: res}
 				return nil
 			})
