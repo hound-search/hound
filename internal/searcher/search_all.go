@@ -11,17 +11,11 @@ import (
 	"github.com/hound-search/hound/internal/index"
 )
 
-var (
-	searchRequestDuration = promauto.NewHistogram(prometheus.HistogramOpts{
-		Name: "hound_search_all_duration_seconds",
-		Help: "Time spent searching all selected repositories for one search request in seconds.",
-	})
-	searchIndexFilesOpened = promauto.NewHistogramVec(prometheus.HistogramOpts{
-		Name:    "hound_search_repo_files_opened",
-		Help:    "Number of files opened during one successful search of a repository index.",
-		Buckets: prometheus.ExponentialBuckets(1, 2, 10),
-	}, []string{"repository"})
-)
+var searchIndexFilesOpened = promauto.NewHistogramVec(prometheus.HistogramOpts{
+	Name:    "hound_search_repo_files_opened",
+	Help:    "Number of files opened during one successful search of a repository index.",
+	Buckets: prometheus.ExponentialBuckets(1, 2, 10),
+}, []string{"repository"})
 
 type RepoSearchResult struct {
 	Repo     string
@@ -52,9 +46,6 @@ func SearchAll(
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-
-	timer := prometheus.NewTimer(searchRequestDuration)
-	defer timer.ObserveDuration()
 
 	responses := make([]RepoSearchResult, len(repos))
 	{

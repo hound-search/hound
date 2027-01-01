@@ -150,11 +150,8 @@ func TestMetricsWhileIndexing(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("metrics status = %d, want 200; body: %s", rec.Code, rec.Body)
 			}
-			body := rec.Body.String()
-			for _, metric := range []string{"go_goroutines ", "hound_search_all_duration_seconds_count "} {
-				if !strings.Contains(body, metric) {
-					t.Errorf("metrics response missing %q", metric)
-				}
+			if !strings.Contains(rec.Body.String(), "go_goroutines ") {
+				t.Error("metrics response missing go_goroutines")
 			}
 			if tt.path != "/metrics" {
 				if rec := get(t, s, "/metrics"); rec.Code != http.StatusServiceUnavailable {
