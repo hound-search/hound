@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -255,8 +256,8 @@ func TestPathPatterns(t *testing.T) {
 
 	for _, tc := range []struct {
 		name     string
-		include  []string
-		exclude  []string
+		include  []*regexp.Regexp
+		exclude  []*regexp.Regexp
 		want     []string
 		excluded []ExcludedFile
 	}{
@@ -266,7 +267,7 @@ func TestPathPatterns(t *testing.T) {
 		},
 		{
 			name:    "exclude anywhere in the path",
-			exclude: []string{`tests`},
+			exclude: []*regexp.Regexp{regexp.MustCompile(`tests`)},
 			want:    []string{"app.min.js", "main.go", "vendor/lib/lib.go"},
 			excluded: []ExcludedFile{
 				{"contests.go", reasonExcluded},
@@ -276,7 +277,7 @@ func TestPathPatterns(t *testing.T) {
 		},
 		{
 			name:    "exclude root directory and extension",
-			exclude: []string{`^tests/`, `\.min\.js$`},
+			exclude: []*regexp.Regexp{regexp.MustCompile(`^tests/`), regexp.MustCompile(`\.min\.js$`)},
 			want:    []string{"contests.go", "main.go", "vendor/lib/lib.go", "web/tests/b.go"},
 			excluded: []ExcludedFile{
 				{"app.min.js", reasonExcluded},
@@ -285,7 +286,7 @@ func TestPathPatterns(t *testing.T) {
 		},
 		{
 			name:    "include any of several",
-			include: []string{`^main\.go$`, `\.js$`},
+			include: []*regexp.Regexp{regexp.MustCompile(`^main\.go$`), regexp.MustCompile(`\.js$`)},
 			want:    []string{"app.min.js", "main.go"},
 			excluded: []ExcludedFile{
 				{"contests.go", reasonNotIncluded},
@@ -296,8 +297,8 @@ func TestPathPatterns(t *testing.T) {
 		},
 		{
 			name:    "exclude wins over include",
-			include: []string{`\.go$`},
-			exclude: []string{`(^|/)(tests|vendor)/`},
+			include: []*regexp.Regexp{regexp.MustCompile(`\.go$`)},
+			exclude: []*regexp.Regexp{regexp.MustCompile(`(^|/)(tests|vendor)/`)},
 			want:    []string{"contests.go", "main.go"},
 			excluded: []ExcludedFile{
 				{"app.min.js", reasonNotIncluded},
@@ -308,7 +309,7 @@ func TestPathPatterns(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			opt := &IndexOptions{IncludePatterns: tc.include, ExcludePatterns: tc.exclude}
+			opt := &IndexOptions{Include: tc.include, Exclude: tc.exclude}
 			ref, err := Build(opt, t.TempDir(), vcs.WalkFiles(src), url, rev)
 			if err != nil {
 				t.Fatal(err)
@@ -340,20 +341,6 @@ func TestPathPatterns(t *testing.T) {
 			}
 			if !slices.Equal(excluded, tc.excluded) {
 				t.Errorf("excluded files = %q, want %q", excluded, tc.excluded)
-			}
-		})
-	}
-}
-
-func TestInvalidPathPattern(t *testing.T) {
-	for name, opt := range map[string]*IndexOptions{
-		"include": {IncludePatterns: []string{"*.go"}},
-		"exclude": {ExcludePatterns: []string{"*.go"}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := Build(opt, t.TempDir(), vcs.WalkFiles(t.TempDir()), url, rev)
-			if err == nil || !strings.Contains(err.Error(), `invalid regexp "*.go": error parsing regexp`) {
-				t.Fatalf("Build() error = %v, want an invalid regexp error", err)
 			}
 		})
 	}

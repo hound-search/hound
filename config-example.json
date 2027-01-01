@@ -22,8 +22,8 @@
         },
         "GitRepoWithPathPatterns" : {
             "url" : "https://www.github.com/YourOrganization/RepoOne.git",
-            "include-patterns" : ["\\.java$"],
-            "exclude-patterns" : ["(^|/)test/", "^third_party/"]
+            "include" : ["\\.java$"],
+            "exclude" : ["(^|/)test/", "^third_party/"]
         },
         "GitRepoWithDetectRefDisabled" : {
             "url" : "https://www.github.com/YourOrganization/RepoOne.git",

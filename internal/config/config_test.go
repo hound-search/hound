@@ -2,8 +2,10 @@ package config
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/hound-search/hound/internal/vcs"
@@ -50,8 +52,10 @@ func TestExampleConfigsAreValid(t *testing.T) {
 	}
 
 	repo = cfg.Repos["GitRepoWithPathPatterns"]
-	if len(repo.IncludePatterns) != 1 || len(repo.ExcludePatterns) != 2 {
-		t.Fatalf("path patterns = %q, %q", repo.IncludePatterns, repo.ExcludePatterns)
+	if len(repo.Include) != 1 || !repo.Include[0].MatchString("src/Main.java") ||
+		len(repo.Exclude) != 2 || !repo.Exclude[0].MatchString("src/test/Main.java") ||
+		!repo.Exclude[1].MatchString("third_party/Library.java") {
+		t.Fatalf("unexpected path patterns: include %v, exclude %v", repo.Include, repo.Exclude)
 	}
 
 	repo = cfg.Repos["GitRepoWithDetectRefDisabled"]
@@ -59,5 +63,28 @@ func TestExampleConfigsAreValid(t *testing.T) {
 	_ = json.Unmarshal(vcsConfigBytes, &vcsConfigVals)
 	if detectRef, ok := vcsConfigVals["detect-ref"]; !ok || detectRef.(bool) {
 		t.Error("global detectRef vcs config setting not overriden by repo-level setting")
+	}
+}
+
+func TestInvalidPathPatterns(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields, want string
+	}{
+		{"invalid include", `"include":["*.go"]`, "error parsing regexp"},
+		{"invalid exclude", `"exclude":["*.go"]`, "error parsing regexp"},
+		{"null include", `"include":[null]`, "include must not contain null"},
+		{"null exclude", `"exclude":[null]`, "exclude must not contain null"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.json")
+			data := `{"repos":{"test":{` + tc.fields + `}}}`
+			if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var cfg Config
+			if _, err := cfg.LoadFromFile(path); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("LoadFromFile() error = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }

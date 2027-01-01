@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -44,6 +45,7 @@ func configIssues(data []byte, cfg *Config) ([]Issue, error) {
 		TypeSchemas: map[reflect.Type]*jsonschema.Schema{
 			reflect.TypeFor[MCP]():           mcpSchema,
 			reflect.TypeFor[SecretMessage](): {},
+			reflect.TypeFor[regexp.Regexp](): {Type: "string"},
 		},
 	})
 	if err != nil {
