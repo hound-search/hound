@@ -158,7 +158,7 @@ func (n *Index) Files() []string {
 	defer n.lck.RUnlock()
 	num := n.idx.NumNames()
 	files := make([]string, 0, num)
-	for i := 0; i < num; i++ {
+	for i := range num {
 		files = append(files, n.idx.Name(uint32(i)))
 	}
 	return files

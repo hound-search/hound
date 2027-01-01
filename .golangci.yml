@@ -1,0 +1,24 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - errcheck
+    - errorlint
+    - govet
+    - ineffassign
+    - modernize
+    - nilerr
+    - staticcheck
+    - unused
+
+  settings:
+    govet:
+      enable:
+        - nilness
+        - unusedwrite
+
+  exclusions:
+    paths:
+      - ^node_modules/

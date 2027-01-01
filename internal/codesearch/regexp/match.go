@@ -434,10 +434,7 @@ func (g *Grep) Reader(r io.Reader, name string) {
 				return
 			}
 			lineStart := bytes.LastIndex(buf[chunkStart:m1], nl) + 1 + chunkStart
-			lineEnd := m1 + 1
-			if lineEnd > end {
-				lineEnd = end
-			}
+			lineEnd := min(m1+1, end)
 			if needLineno {
 				lineno += countNL(buf[chunkStart:lineStart])
 			}

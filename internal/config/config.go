@@ -155,9 +155,9 @@ func mergeVCSConfigs(cfg *Config) error {
 		return nil
 	}
 
-	globalConfigVals := make(map[string]map[string]interface{}, globalConfigLen)
+	globalConfigVals := make(map[string]map[string]any, globalConfigLen)
 	for vcs, configBytes := range cfg.VCSConfigMessages {
-		var configVals map[string]interface{}
+		var configVals map[string]any
 		if err := json.Unmarshal(*configBytes, &configVals); err != nil {
 			return err
 		}
@@ -166,16 +166,16 @@ func mergeVCSConfigs(cfg *Config) error {
 	}
 
 	for _, repo := range cfg.Repos {
-		var globalVals map[string]interface{}
+		var globalVals map[string]any
 		globalVals, valsExist := globalConfigVals[repo.Vcs]
 		if !valsExist {
 			continue
 		}
 
 		repoBytes := repo.VcsConfig()
-		var repoVals map[string]interface{}
+		var repoVals map[string]any
 		if len(repoBytes) == 0 {
-			repoVals = make(map[string]interface{}, len(globalVals))
+			repoVals = make(map[string]any, len(globalVals))
 		} else if err := json.Unmarshal(repoBytes, &repoVals); err != nil {
 			return err
 		}

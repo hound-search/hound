@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kellegous/poop"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/hound-search/hound/internal/index"
@@ -422,12 +423,11 @@ func publicURL(u string) string {
 // and carry no paths, so they pass through; anything that touched the
 // filesystem is logged on the server and reported generically.
 func searchError(repo string, err error) error {
-	var pe *fs.PathError
-	if errors.As(err, &pe) {
+	if _, ok := errors.AsType[*fs.PathError](err); ok {
 		log.Printf("mcp: search failed in %s: %s", repo, err)
 		return fmt.Errorf("search failed in %s; see the server log", repo)
 	}
-	return fmt.Errorf("search failed in %s: %s", repo, err)
+	return poop.ChainWithf(err, "search failed in %s: %s", repo, err)
 }
 
 func (s *Server) listRepos(ctx context.Context, _ *mcp.CallToolRequest, _ ListReposArgs) (*mcp.CallToolResult, ListReposResult, error) {
@@ -461,7 +461,7 @@ func (s *Server) listFiles(ctx context.Context, _ *mcp.CallToolRequest, args Lis
 	if args.Pattern != "" {
 		re, err = regexp.Compile(args.Pattern)
 		if err != nil {
-			return nil, out, fmt.Errorf("invalid pattern: %s", err)
+			return nil, out, poop.ChainWithf(err, "invalid pattern: %s", err)
 		}
 	}
 

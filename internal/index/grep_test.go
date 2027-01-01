@@ -22,7 +22,7 @@ func formatLines(lines []string) string {
 func formatLinesFromBytes(lines [][]byte) string {
 	n := len(lines)
 	s := make([]string, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		s[i] = string(lines[i])
 	}
 	return formatLines(s)
@@ -46,7 +46,7 @@ func assertLinesMatch(t *testing.T, lines [][]byte, expected []string) {
 
 func GenBuf(n int) []byte {
 	b := make([]byte, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		b[i] = byte(i)
 	}
 	return b

@@ -73,7 +73,7 @@ func lastNLines(buf []byte, n int) [][]byte {
 	}
 
 	r := make([][]byte, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		m := bytes.LastIndex(buf, nl)
 		if m < 0 {
 			if len(buf) == 0 {
@@ -95,7 +95,7 @@ func firstNLines(buf []byte, n int) [][]byte {
 	}
 
 	r := make([][]byte, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		m := bytes.Index(buf, nl)
 		if m < 0 {
 			if len(buf) == 0 {
@@ -140,16 +140,10 @@ func (g *grepper) grep(
 		str := bytes.LastIndex(buf[:m], nl) + 1
 
 		//end of previous line
-		endl := str - 1
-		if endl < 0 {
-			endl = 0
-		}
+		endl := max(str-1, 0)
 
 		//end of current line
-		end := m + 1
-		if end > len(buf) {
-			end = len(buf)
-		}
+		end := min(m+1, len(buf))
 
 		lineno += countLines(buf[:str])
 
