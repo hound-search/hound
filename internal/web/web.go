@@ -65,7 +65,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if r.URL.Path == s.cfg.MetricsURI {
+	if metrics := s.cfg.Metrics; metrics.IsEnabled() && r.URL.EscapedPath() == metrics.Path {
 		metricsHandler.ServeHTTP(w, r)
 		return
 	}

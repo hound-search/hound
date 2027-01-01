@@ -23,8 +23,10 @@ As configured by `health-check-uri` in the configuration. Defaults to `/healthz`
 
 ## `/metrics` Prometheus metrics
 
-The endpoint is available while indexes are building. The path defaults to
-`/metrics` and can be changed using `metrics-uri` in the configuration.
+Set `"metrics": true` in `config.json` to enable the endpoint at `/metrics`,
+or set `"metrics": {"path": "/monitoring/metrics"}` to use a custom path. The
+endpoint is available while indexes are building and is disabled by default.
+See [Metrics options](config-options.md#metrics-options).
 
 It returns the default Prometheus Go metrics plus search duration across all
 selected repositories, per-repository search duration, and files opened per

@@ -45,7 +45,7 @@ func TestSearchRPC(t *testing.T) {
 
 	s := newTestServer(nil)
 	s.cfg.ResultLimit = 1
-	s.cfg.MetricsURI = "/metrics"
+	s.cfg.Metrics = &config.Metrics{Path: "/metrics"}
 	s.ch = make(chan error, 1)
 	s.ch <- nil
 	if err := s.ServeWithIndex(map[string]*searcher.Searcher{"example": repo}, http.NotFoundHandler()); err != nil {
@@ -108,7 +108,7 @@ func TestSearchRPC(t *testing.T) {
 	})
 
 	t.Run("repository search metrics", func(t *testing.T) {
-		body := get(t, s, s.cfg.MetricsURI).Body.String()
+		body := get(t, s, s.cfg.Metrics.Path).Body.String()
 		for _, metric := range []string{
 			`hound_api_search_idx_duration_seconds_count{index="example"} `,
 			`hound_api_search_idx_files_opened_count{index="example"} `,

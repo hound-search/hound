@@ -23,6 +23,10 @@ func TestLoadConfigWarnings(t *testing.T) {
 		{name: "invalid JSON", data: `{`, fail: true},
 		{name: "invalid type", data: `{"result-limit":"many"}`, fail: true},
 		{name: "invalid MCP path", data: `{"mcp":{"path":"relative"}}`, fail: true},
+		{name: "unknown metrics option", data: `{"metrics":{"paht":"/custom"}}`, paths: []string{"/metrics/paht"}},
+		{name: "invalid metrics type", data: `{"metrics":"true"}`, fail: true},
+		{name: "invalid metrics path", data: `{"metrics":{"path":"relative"}}`, fail: true},
+		{name: "metrics path with query", data: `{"metrics":{"path":"/metrics?x=1"}}`, fail: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			filename := filepath.Join(t.TempDir(), "config.json")

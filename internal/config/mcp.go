@@ -42,12 +42,16 @@ func (m *MCP) validate() error {
 		m.Path = defaultMCPPath
 	}
 
-	u, err := url.ParseRequestURI(m.Path)
-	if err != nil || !strings.HasPrefix(m.Path, "/") ||
-		strings.ContainsAny(m.Path, "?#") || u.IsAbs() || u.Host != "" ||
-		u.EscapedPath() != m.Path {
+	if !validEndpointPath(m.Path) {
 		return fmt.Errorf("mcp path %q must be a valid absolute URL path", m.Path)
 	}
 
 	return nil
+}
+
+func validEndpointPath(path string) bool {
+	u, err := url.ParseRequestURI(path)
+	return err == nil && strings.HasPrefix(path, "/") &&
+		!strings.ContainsAny(path, "?#") && !u.IsAbs() && u.Host == "" &&
+		u.EscapedPath() == path
 }

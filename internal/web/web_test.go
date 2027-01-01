@@ -117,9 +117,16 @@ func TestStatusWithNilProgress(t *testing.T) {
 func TestMetricsWhileIndexing(t *testing.T) {
 	for _, tt := range []struct {
 		name, config, path string
+		enabled            bool
 	}{
-		{"default", `{}`, "/metrics"},
-		{"custom", `{"metrics-uri":"/monitoring/metrics"}`, "/monitoring/metrics"},
+		{"omitted", `{}`, "/metrics", false},
+		{"null", `{"metrics":null}`, "/metrics", false},
+		{"false", `{"metrics":false}`, "/metrics", false},
+		{"true", `{"metrics":true}`, "/metrics", true},
+		{"empty object", `{"metrics":{}}`, "/metrics", true},
+		{"custom path", `{"metrics":{"path":"/monitoring/metrics"}}`, "/monitoring/metrics", true},
+		{"escaped path", `{"metrics":{"path":"/monitoring%20metrics"}}`, "/monitoring%20metrics", true},
+		{"disabled object", `{"metrics":{"enabled":false,"path":"/monitoring/metrics"}}`, "/monitoring/metrics", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "config.json")
@@ -134,6 +141,12 @@ func TestMetricsWhileIndexing(t *testing.T) {
 
 			s := &Server{cfg: &cfg}
 			rec := get(t, s, tt.path)
+			if !tt.enabled {
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Errorf("disabled metrics path status = %d, want 503", rec.Code)
+				}
+				return
+			}
 			if rec.Code != http.StatusOK {
 				t.Fatalf("metrics status = %d, want 200; body: %s", rec.Code, rec.Body)
 			}
