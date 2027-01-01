@@ -17,16 +17,24 @@ import (
 	"time"
 
 	"github.com/kellegous/poop"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/hound-search/hound/internal/config"
 	"github.com/hound-search/hound/internal/index"
 )
 
+var searchRepoDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+	Name: "hound_search_repo_duration_seconds",
+	Help: "Time spent searching one repository index in seconds.",
+}, []string{"repository"})
+
 type Searcher struct {
-	idx  *index.Index
-	lck  sync.RWMutex
-	Repo *config.Repo
+	repoName string
+	idx      *index.Index
+	lck      sync.RWMutex
+	Repo     *config.Repo
 
 	// The channel is used to request updates from the API and
 	// to signal that it is ok for searchers to begin polling.
@@ -128,6 +136,9 @@ func (s *Searcher) Search(pat string, opt *index.SearchOptions) (*index.SearchRe
 
 // SearchContext searches the current index and checks for cancellation during the scan.
 func (s *Searcher) SearchContext(ctx context.Context, pat string, opt *index.SearchOptions) (*index.SearchResponse, error) {
+	timer := prometheus.NewTimer(searchRepoDuration.WithLabelValues(s.repoName))
+	defer timer.ObserveDuration()
+
 	s.lck.RLock()
 	defer s.lck.RUnlock()
 	return s.idx.SearchContext(ctx, pat, opt)
@@ -498,6 +509,7 @@ func newSearcher(
 	rev := idx.Ref.Rev
 
 	s := &Searcher{
+		repoName:   name,
 		idx:        idx,
 		updateCh:   make(chan time.Time, 1),
 		Repo:       repo,

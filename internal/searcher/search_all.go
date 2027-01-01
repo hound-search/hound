@@ -16,10 +16,6 @@ var (
 		Name: "hound_search_all_duration_seconds",
 		Help: "Time spent searching all selected repositories for one search request in seconds.",
 	})
-	searchIndexDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
-		Name: "hound_search_repo_duration_seconds",
-		Help: "Time spent searching one repository index in seconds.",
-	}, []string{"repository"})
 	searchIndexFilesOpened = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "hound_search_repo_files_opened",
 		Help:    "Number of files opened during one successful search of a repository index.",
@@ -65,9 +61,7 @@ func SearchAll(
 		g, ctx := errgroup.WithContext(ctx)
 		for i, repo := range repos {
 			g.Go(func() error {
-				timer := prometheus.NewTimer(searchIndexDuration.WithLabelValues(repo))
 				res, err := idx[repo].SearchContext(ctx, query, opts)
-				timer.ObserveDuration()
 				if err != nil {
 					return &RepoSearchError{Repo: repo, Err: err}
 				}
