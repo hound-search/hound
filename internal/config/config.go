@@ -74,6 +74,7 @@ type Config struct {
 	VCSConfigMessages     map[string]*SecretMessage `json:"vcs-config"`
 	ResultLimit           int                       `json:"result-limit"`
 	MCP                   *MCP                      `json:"mcp"`
+	Metrics               *Metrics                  `json:"metrics"`
 }
 
 // SecretMessage is just like json.RawMessage but it will not
@@ -231,6 +232,9 @@ func (c *Config) initialize(filename string) error {
 	}
 
 	if err := c.MCP.validate(); err != nil {
+		return poop.Chain(err)
+	}
+	if err := c.Metrics.validate(); err != nil {
 		return poop.Chain(err)
 	}
 

@@ -1,5 +1,6 @@
 - [ConfigOptions](#configoptions)
   * [MCP options](#mcp-options)
+  * [Metrics options](#metrics-options)
   * [Git options](#git-options)
   * [SVN options](#svn-options)
   * [URL options](#url-options)
@@ -10,7 +11,7 @@
 # Config Options
 Most of Hound's behavior is defined by a single `config.json` configuration file. A list of its available options are provided below, along with their defaults.
 
-At startup, Hound logs warnings for unknown fields in the config, repository options, URL patterns, and MCP options. Each warning includes the config filename and a JSON Pointer identifying the ignored field. These warnings do not prevent startup. Global and repository `vcs-config` settings are checked against the selected VCS driver (Git by default). Unknown VCS names produce a warning and their settings are left unchecked. Warnings refer to the original fields before global settings are merged into repositories. Invalid JSON, incompatible value types, and other existing configuration errors still prevent loading.
+At startup, Hound logs warnings for unknown fields in the config, repository options, URL patterns, MCP options, and metrics options. Each warning includes the config filename and a JSON Pointer identifying the ignored field. These warnings do not prevent startup. Global and repository `vcs-config` settings are checked against the selected VCS driver (Git by default). Unknown VCS names produce a warning and their settings are left unchecked. Warnings refer to the original fields before global settings are merged into repositories. Invalid JSON, incompatible value types, and other existing configuration errors still prevent loading.
 
 keys used in the config json file are the options,description provides details about keys.Default values gives idea about value which can be used for the option.
 
@@ -19,6 +20,7 @@ ConfigOption | Description | Default Values
 :------ | :----- | :-----
 max-concurrent-indexers | defines the total number of indexers required to be used for indexing code | 2
 health-check-uri |  health check url for hound | `/healthz`
+metrics | configure the Prometheus scrape endpoint; see [Metrics options](#metrics-options) | `null` (disabled)
 dbpath | Directory where Hound stores repository checkouts and search indexes. Relative paths are resolved from the directory containing the config file. | `db`
 title | Title used for the application | Hound
 url-pattern | composed of base url and anchor values in form of key value pairs | n/a
@@ -45,6 +47,23 @@ Option | Description | Default
 :------ | :----- | :-----
 enabled | enable the MCP endpoint; set to `false` to disable it | `true`
 path | absolute URL path for the endpoint, such as `/mcp` or `/api/mcp`; must not include a query string or fragment. Use the same path in your MCP client's URL. | `/mcp`
+
+## Metrics Options
+
+Set `"metrics": true` in `config.json` to enable Prometheus metrics at `/metrics`.
+Omitting `metrics` or setting it to `null` or `false` disables the endpoint.
+An empty object (`"metrics": {}`) enables it with the defaults below. To use a custom path:
+
+```json
+"metrics": {
+  "path": "/monitoring/metrics"
+}
+```
+
+Option | Description | Default
+:------ | :----- | :-----
+enabled | enable the metrics endpoint; set to `false` to disable it | `true`
+path | absolute URL path for the metrics endpoint; must not include a query string or fragment | `/metrics`
 
 ## Git Options
 List of options associated with git vcs in repos

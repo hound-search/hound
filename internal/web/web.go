@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/hound-search/hound/houndconnect"
 	"github.com/hound-search/hound/internal/api"
@@ -22,6 +23,8 @@ import (
 // building, so operators can poll it to see how far indexing has
 // got and when Hound will be ready to use.
 const StatusPath = "/api/v1/status"
+
+var metricsHandler = promhttp.Handler()
 
 // Server is an HTTP server that handles all
 // http traffic for hound. It is able to serve
@@ -62,6 +65,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if metrics := s.cfg.Metrics; metrics.IsEnabled() && r.URL.EscapedPath() == metrics.Path {
+		metricsHandler.ServeHTTP(w, r)
+		return
+	}
+
 	s.lck.RLock()
 	defer s.lck.RUnlock()
 	if m := s.mux; m != nil {
@@ -83,9 +91,9 @@ func (s *Server) serveWith(m *http.ServeMux) {
 }
 
 // Start creates a new server that will immediately start handling HTTP traffic.
-// The HTTP server will return 200 on the health check and on StatusPath, but a
-// 503 on every other request until ServeWithIndex is called to begin serving
-// search traffic with the given searchers. builder, if non-nil, backs StatusPath
+// The health check, metrics and StatusPath are available immediately; other
+// requests receive a 503 until ServeWithIndex begins serving search traffic
+// with the given searchers. builder, if non-nil, backs StatusPath
 // and is shared with the code building the indexes.
 func Start(cfg *config.Config, addr string, builder *searcher.Builder) *Server {
 	ch := make(chan error)

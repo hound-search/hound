@@ -34,16 +34,22 @@ const (
 )
 
 func configIssues(data []byte, cfg *Config) ([]Issue, error) {
-	// MCP's custom unmarshaler also accepts booleans. For unknown-field checks
-	// only its object form needs a schema; scalar values are skipped below.
+	// MCP and metrics also accept booleans. Only their object forms need
+	// schemas for unknown-field checks; scalar values are skipped below.
 	type mcpObject MCP
 	mcpSchema, err := jsonschema.For[mcpObject](nil)
+	if err != nil {
+		return nil, fmt.Errorf("config warning schema: %w", err)
+	}
+	type metricsObject Metrics
+	metricsSchema, err := jsonschema.For[metricsObject](nil)
 	if err != nil {
 		return nil, fmt.Errorf("config warning schema: %w", err)
 	}
 	schema, err := jsonschema.For[Config](&jsonschema.ForOptions{
 		TypeSchemas: map[reflect.Type]*jsonschema.Schema{
 			reflect.TypeFor[MCP]():           mcpSchema,
+			reflect.TypeFor[Metrics]():       metricsSchema,
 			reflect.TypeFor[SecretMessage](): {},
 			reflect.TypeFor[regexp.Regexp](): {Type: "string"},
 		},

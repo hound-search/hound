@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/hound-search/hound/internal/config"
 	"github.com/hound-search/hound/internal/searcher"
@@ -150,6 +151,39 @@ func TestToolsDeclareOutputSchemas(t *testing.T) {
 	}
 	if got := strings.Join(names, ","); got != "list_files,list_repos,read_file,reindex,search" {
 		t.Fatalf("tools = %s", got)
+	}
+}
+
+func TestSearchRecordsRepoMetrics(t *testing.T) {
+	f := setup(t)
+	counts := func() map[string]uint64 {
+		t.Helper()
+		families, err := prometheus.DefaultGatherer.Gather()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := make(map[string]uint64)
+		for _, family := range families {
+			for _, metric := range family.GetMetric() {
+				for _, label := range metric.GetLabel() {
+					if label.GetName() == "repository" && label.GetValue() == "demo" {
+						got[family.GetName()] = metric.GetHistogram().GetSampleCount()
+					}
+				}
+			}
+		}
+		return got
+	}
+
+	before := counts()
+	if text, isErr := f.call(t, "search", map[string]any{"query": "hello hound"}, nil); isErr {
+		t.Fatalf("search error: %s", text)
+	}
+	after := counts()
+	for _, name := range []string{"hound_search_repo_duration_seconds", "hound_search_repo_files_opened"} {
+		if got, want := after[name], before[name]+1; got != want {
+			t.Errorf("%s observations = %d, want %d", name, got, want)
+		}
 	}
 }
 

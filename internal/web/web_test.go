@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -109,6 +111,54 @@ func TestStatusWithNilProgress(t *testing.T) {
 	rec = get(t, s, "/")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("root code = %d, want 503", rec.Code)
+	}
+}
+
+func TestMetricsWhileIndexing(t *testing.T) {
+	for _, tt := range []struct {
+		name, config, path string
+		enabled            bool
+	}{
+		{"omitted", `{}`, "/metrics", false},
+		{"null", `{"metrics":null}`, "/metrics", false},
+		{"false", `{"metrics":false}`, "/metrics", false},
+		{"true", `{"metrics":true}`, "/metrics", true},
+		{"empty object", `{"metrics":{}}`, "/metrics", true},
+		{"custom path", `{"metrics":{"path":"/monitoring/metrics"}}`, "/monitoring/metrics", true},
+		{"escaped path", `{"metrics":{"path":"/monitoring%20metrics"}}`, "/monitoring%20metrics", true},
+		{"disabled object", `{"metrics":{"enabled":false,"path":"/monitoring/metrics"}}`, "/monitoring/metrics", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.json")
+			if err := os.WriteFile(path, []byte(tt.config), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var cfg config.Config
+			issues, err := cfg.LoadFromFile(path)
+			if err != nil || len(issues) != 0 {
+				t.Fatalf("loading config: issues = %v, error = %v", issues, err)
+			}
+
+			s := &Server{cfg: &cfg}
+			rec := get(t, s, tt.path)
+			if !tt.enabled {
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Errorf("disabled metrics path status = %d, want 503", rec.Code)
+				}
+				return
+			}
+			if rec.Code != http.StatusOK {
+				t.Fatalf("metrics status = %d, want 200; body: %s", rec.Code, rec.Body)
+			}
+			if !strings.Contains(rec.Body.String(), "go_goroutines ") {
+				t.Error("metrics response missing go_goroutines")
+			}
+			if tt.path != "/metrics" {
+				if rec := get(t, s, "/metrics"); rec.Code != http.StatusServiceUnavailable {
+					t.Errorf("default path status = %d, want 503 with a custom metrics path", rec.Code)
+				}
+			}
+		})
 	}
 }
 

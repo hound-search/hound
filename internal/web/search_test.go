@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect/v2"
@@ -44,6 +45,7 @@ func TestSearchRPC(t *testing.T) {
 
 	s := newTestServer(nil)
 	s.cfg.ResultLimit = 1
+	s.cfg.Metrics = &config.Metrics{Path: "/metrics"}
 	s.ch = make(chan error, 1)
 	s.ch <- nil
 	if err := s.ServeWithIndex(map[string]*searcher.Searcher{"example": repo}, http.NotFoundHandler()); err != nil {
@@ -102,6 +104,20 @@ func TestSearchRPC(t *testing.T) {
 		match := file.Matches[0]
 		if match.Line != "Needle." || match.LineNumber != 2 || len(match.Before) != 0 || len(match.After) != 0 {
 			t.Fatalf("unexpected line result: %v", match)
+		}
+	})
+
+	t.Run("repository search metrics", func(t *testing.T) {
+		body := get(t, s, s.cfg.Metrics.Path).Body.String()
+		for _, metric := range []string{
+			"# TYPE hound_search_repo_duration_seconds histogram\n",
+			"# TYPE hound_search_repo_files_opened histogram\n",
+			`hound_search_repo_duration_seconds_count{repository="example"} `,
+			`hound_search_repo_files_opened_count{repository="example"} `,
+		} {
+			if !strings.Contains(body, metric) {
+				t.Errorf("metrics response missing %q", metric)
+			}
 		}
 	})
 
