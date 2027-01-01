@@ -115,7 +115,7 @@ func readIndexBuildSamples(t *testing.T, repository string) indexBuildSamples {
 	var samples indexBuildSamples
 	for _, family := range families {
 		name := family.GetName()
-		if name != "hound_search_index_build_duration_seconds" && name != "hound_search_index_build_files_indexed" {
+		if name != "hound_index_build_duration_seconds" && name != "hound_index_build_files_indexed" {
 			continue
 		}
 		for _, metric := range family.GetMetric() {
@@ -124,7 +124,7 @@ func readIndexBuildSamples(t *testing.T, repository string) indexBuildSamples {
 					continue
 				}
 				h := metric.GetHistogram()
-				if name == "hound_search_index_build_duration_seconds" {
+				if name == "hound_index_build_duration_seconds" {
 					samples.durations = h.GetSampleCount()
 				} else {
 					samples.fileCounts = h.GetSampleCount()

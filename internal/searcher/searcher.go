@@ -36,12 +36,12 @@ var (
 		Buckets: prometheus.ExponentialBuckets(1, 2, 10),
 	}, []string{"repository"})
 	indexBuildDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
-		Name:    "hound_search_index_build_duration_seconds",
+		Name:    "hound_index_build_duration_seconds",
 		Help:    "Time spent attempting to build a repository search index in seconds.",
 		Buckets: []float64{0.01, 0.05, 0.1, 0.5, 1, 5, 10, 30, 60, 300, 900},
 	}, []string{"repository"})
 	indexBuildFilesIndexed = promauto.NewHistogramVec(prometheus.HistogramOpts{
-		Name:    "hound_search_index_build_files_indexed",
+		Name:    "hound_index_build_files_indexed",
 		Help:    "Number of files included in a successfully built repository search index.",
 		Buckets: []float64{0, 1, 10, 100, 1_000, 10_000, 100_000, 1_000_000},
 	}, []string{"repository"})

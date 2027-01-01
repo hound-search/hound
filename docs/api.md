@@ -36,8 +36,8 @@ legacy HTTP, RPC, and MCP searches:
 | --- | --- | --- |
 | `hound_search_repo_duration_seconds` | Time spent searching one repository index. | `repository` |
 | `hound_search_repo_files_opened` | Number of files opened during one successful search of a repository index. | `repository` |
-| `hound_search_index_build_duration_seconds` | Time spent attempting to build one repository index, including failed attempts. | `repository` |
-| `hound_search_index_build_files_indexed` | Number of searchable files in one successfully built index, excluding skipped files. | `repository` |
+| `hound_index_build_duration_seconds` | Time spent attempting to build one repository index, including failed attempts. | `repository` |
+| `hound_index_build_files_indexed` | Number of searchable files in one successfully built index, excluding skipped files. | `repository` |
 
 Build observations cover fresh indexes at startup and later rebuilds. They
 exclude VCS fetching and reuse of an existing index.
