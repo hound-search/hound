@@ -26,7 +26,7 @@ type Stats struct {
 	Duration    int
 }
 
-func writeJson(w http.ResponseWriter, data interface{}, status int) {
+func writeJson(w http.ResponseWriter, data any, status int) {
 	w.Header().Set("Content-Type", "application/json;charset=utf-8")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.WriteHeader(status)
@@ -35,7 +35,7 @@ func writeJson(w http.ResponseWriter, data interface{}, status int) {
 	}
 }
 
-func writeResp(w http.ResponseWriter, data interface{}) {
+func writeResp(w http.ResponseWriter, data any) {
 	writeJson(w, data, http.StatusOK)
 }
 
@@ -61,7 +61,7 @@ func parseAsRepoList(v string, idx map[string]*searcher.Searcher) []string {
 		return repos
 	}
 
-	for _, repo := range strings.Split(v, ",") {
+	for repo := range strings.SplitSeq(v, ",") {
 		if idx[repo] == nil {
 			continue
 		}
@@ -113,14 +113,14 @@ func parseRangeInt(v string, i *int) {
 }
 
 func parseRangeValue(rv string) (int, int) {
-	ix := strings.Index(rv, ":")
-	if ix < 0 {
+	before, after, ok := strings.Cut(rv, ":")
+	if !ok {
 		return 0, 0
 	}
 
 	var b, e int
-	parseRangeInt(rv[:ix], &b)
-	parseRangeInt(rv[ix+1:], &e)
+	parseRangeInt(before, &b)
+	parseRangeInt(after, &e)
 	return b, e
 }
 

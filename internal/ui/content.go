@@ -67,7 +67,7 @@ func openSearchXML(cfg *config.Config, cfgJSON string) http.Handler {
 // because then we will need two different fields for html template
 // and text template.
 type renderer interface {
-	Execute(w io.Writer, data interface{}) error
+	Execute(w io.Writer, data any) error
 }
 
 func newTemplateHandler(

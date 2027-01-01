@@ -3,6 +3,7 @@ package vcs
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"io"
 	"io/fs"
 	"os/exec"
@@ -98,7 +99,7 @@ func (g *GitDriver) Walk(dir, rev string) Walk {
 					return batch.open(entry.oid)
 				}
 			}
-			if err := visit(file); err == fs.SkipDir && file.Mode.IsDir() {
+			if err := visit(file); errors.Is(err, fs.SkipDir) && file.Mode.IsDir() {
 				skip = entry.key
 			} else if err != nil {
 				return poop.Chain(err)

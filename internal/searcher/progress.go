@@ -127,10 +127,7 @@ func (b *Builder) Status() *Status {
 	defer b.mu.Unlock()
 
 	completed := b.indexed + b.failed
-	remaining := b.total - completed
-	if remaining < 0 {
-		remaining = 0
-	}
+	remaining := max(b.total-completed, 0)
 
 	percent := 0.0
 	if b.total > 0 {
@@ -143,10 +140,7 @@ func (b *Builder) Status() *Status {
 	if b.ready {
 		end = b.finishedAt
 	}
-	elapsed := end.Sub(b.startedAt)
-	if elapsed < 0 {
-		elapsed = 0
-	}
+	elapsed := max(end.Sub(b.startedAt), 0)
 
 	var etaSeconds int64
 	if !b.ready && completed > 0 && remaining > 0 && elapsed > 0 {
