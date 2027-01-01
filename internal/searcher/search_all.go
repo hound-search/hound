@@ -44,7 +44,7 @@ func SearchAll(
 		g, ctx := errgroup.WithContext(ctx)
 		for i, repo := range repos {
 			g.Go(func() error {
-				res, err := idx[repo].SearchContext(ctx, query, opts)
+				res, err := idx[repo].Search(ctx, query, opts)
 				if err != nil {
 					return &RepoSearchError{Repo: repo, Err: err}
 				}

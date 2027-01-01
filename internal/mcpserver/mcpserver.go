@@ -321,12 +321,6 @@ func clamp(v, min, max, def int) int {
 	return v
 }
 
-type repoResult struct {
-	name string
-	res  *index.SearchResponse
-	err  error
-}
-
 func (s *Server) search(ctx context.Context, _ *mcp.CallToolRequest, args SearchArgs) (*mcp.CallToolResult, SearchResult, error) {
 	var out SearchResult
 	if strings.TrimSpace(args.Query) == "" {
@@ -353,37 +347,29 @@ func (s *Server) search(ctx context.Context, _ *mcp.CallToolRequest, args Search
 		MaxResults:        clamp(args.MaxMatches, 1, maxMaxMatches, defaultMaxMatches),
 	}
 
-	ch := make(chan repoResult, len(repos))
-	for _, name := range repos {
-		go func(name string) {
-			res, err := s.idx[name].Search(args.Query, &opt)
-			ch <- repoResult{name, res, err}
-		}(name)
-	}
-
-	results := map[string]*index.SearchResponse{}
-	for range repos {
-		r := <-ch
-		if r.err != nil {
-			return nil, out, searchError(r.name, r.err)
+	results, err := searcher.SearchAll(ctx, args.Query, &opt, repos, s.idx)
+	if err != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, out, err
 		}
-		if r.res != nil && len(r.res.Matches) > 0 {
-			results[r.name] = r.res
+		if err, ok := errors.AsType[*searcher.RepoSearchError](err); ok {
+			return nil, out, searchError(err.Repo, err.Err)
 		}
+		return nil, out, err
 	}
 
 	out = SearchResult{Query: args.Query, ReposSearched: repos, Results: []RepoMatches{}}
 
 	searchBytes := 0
 	truncated := false
-	for _, name := range repos {
-		res := results[name]
-		if res == nil {
+	for _, result := range results {
+		res := result.Response
+		if res == nil || len(res.Matches) == 0 {
 			continue
 		}
 
 		rm := RepoMatches{
-			Repo:             name,
+			Repo:             result.Repo,
 			Rev:              res.Revision,
 			FilesWithMatches: res.FilesWithMatch,
 			Files:            make([]FileMatches, 0, len(res.Matches)),
@@ -411,7 +397,7 @@ func (s *Server) search(ctx context.Context, _ *mcp.CallToolRequest, args Search
 		out.Results = append(out.Results, rm)
 		if res.FilesWithMatch > len(rm.Files) {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: only %d of %d matching files returned (raise max_files or narrow with files).",
-				name, len(rm.Files), res.FilesWithMatch))
+				result.Repo, len(rm.Files), res.FilesWithMatch))
 		}
 		if truncated {
 			out.Notes = append(out.Notes, "Output truncated: narrow the search with files, repos or a more specific query.")

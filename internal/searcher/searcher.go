@@ -143,16 +143,8 @@ func (s *Searcher) swapIndexes(idx *index.Index) error {
 	return oldIdx.Destroy()
 }
 
-// Perform a basic search on the current index using the supplied pattern
-// and the options.
-//
-// TODO(knorton): pat should really just be a part of SearchOptions
-func (s *Searcher) Search(pat string, opt *index.SearchOptions) (*index.SearchResponse, error) {
-	return s.SearchContext(context.Background(), pat, opt)
-}
-
-// SearchContext searches the current index and checks for cancellation during the scan.
-func (s *Searcher) SearchContext(ctx context.Context, pat string, opt *index.SearchOptions) (res *index.SearchResponse, err error) {
+// Search searches the current index and checks for cancellation during the scan.
+func (s *Searcher) Search(ctx context.Context, pat string, opt *index.SearchOptions) (res *index.SearchResponse, err error) {
 	timer := prometheus.NewTimer(searchRepoDuration.WithLabelValues(s.repoName))
 	defer func() {
 		timer.ObserveDuration()

@@ -28,6 +28,7 @@ func write(t *testing.T, path, content string) {
 }
 
 type fixture struct {
+	server *Server
 	sess   *mcp.ClientSession
 	src    string
 	dbpath string
@@ -67,7 +68,8 @@ func setupFiles(t *testing.T, files map[string]string) *fixture {
 	}
 	t.Cleanup(func() { _ = sr.Close() })
 
-	server, err := (&Server{idx: map[string]*searcher.Searcher{"demo": sr}}).newServer()
+	s := &Server{idx: map[string]*searcher.Searcher{"demo": sr}}
+	server, err := s.newServer()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +85,7 @@ func setupFiles(t *testing.T, files map[string]string) *fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sess.Close() })
-	return &fixture{sess: sess, src: src, dbpath: dbpath}
+	return &fixture{server: s, sess: sess, src: src, dbpath: dbpath}
 }
 
 // call runs a tool and returns its text content, its structured content
@@ -226,6 +228,17 @@ func TestSearch(t *testing.T) {
 	_, isErr = f.call(t, "search", map[string]any{"query": "   "}, nil)
 	if !isErr {
 		t.Fatal("expected error for empty query")
+	}
+}
+
+func TestSearchCanceled(t *testing.T) {
+	f := setup(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, _, err := f.server.search(ctx, nil, SearchArgs{Query: "hello hound"})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("search error = %v, want %v", err, context.Canceled)
 	}
 }
 
