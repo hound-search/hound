@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -235,6 +236,124 @@ func TestExcludeDotFilesIgnoresSourceRootName(t *testing.T) {
 			t.Cleanup(func() { _ = idx.Close() })
 			if files := idx.Files(); len(files) != 1 || files[0] != "main.go" {
 				t.Errorf("indexed files = %q, want [main.go]", files)
+			}
+		})
+	}
+}
+
+func TestPathPatterns(t *testing.T) {
+	src := t.TempDir()
+	for _, name := range []string{"app.min.js", "contests.go", "main.go", "tests/a.go", "vendor/lib/lib.go", "web/tests/b.go"} {
+		filename := filepath.Join(src, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(filename), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filename, []byte("needle\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, tc := range []struct {
+		name     string
+		include  []string
+		exclude  []string
+		want     []string
+		excluded []ExcludedFile
+	}{
+		{
+			name: "no patterns",
+			want: []string{"app.min.js", "contests.go", "main.go", "tests/a.go", "vendor/lib/lib.go", "web/tests/b.go"},
+		},
+		{
+			name:    "exclude anywhere in the path",
+			exclude: []string{`tests`},
+			want:    []string{"app.min.js", "main.go", "vendor/lib/lib.go"},
+			excluded: []ExcludedFile{
+				{"contests.go", reasonExcluded},
+				{"tests/a.go", reasonExcluded},
+				{"web/tests/b.go", reasonExcluded},
+			},
+		},
+		{
+			name:    "exclude root directory and extension",
+			exclude: []string{`^tests/`, `\.min\.js$`},
+			want:    []string{"contests.go", "main.go", "vendor/lib/lib.go", "web/tests/b.go"},
+			excluded: []ExcludedFile{
+				{"app.min.js", reasonExcluded},
+				{"tests/a.go", reasonExcluded},
+			},
+		},
+		{
+			name:    "include any of several",
+			include: []string{`^main\.go$`, `\.js$`},
+			want:    []string{"app.min.js", "main.go"},
+			excluded: []ExcludedFile{
+				{"contests.go", reasonNotIncluded},
+				{"tests/a.go", reasonNotIncluded},
+				{"vendor/lib/lib.go", reasonNotIncluded},
+				{"web/tests/b.go", reasonNotIncluded},
+			},
+		},
+		{
+			name:    "exclude wins over include",
+			include: []string{`\.go$`},
+			exclude: []string{`(^|/)(tests|vendor)/`},
+			want:    []string{"contests.go", "main.go"},
+			excluded: []ExcludedFile{
+				{"app.min.js", reasonNotIncluded},
+				{"tests/a.go", reasonExcluded},
+				{"vendor/lib/lib.go", reasonExcluded},
+				{"web/tests/b.go", reasonExcluded},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opt := &IndexOptions{IncludePatterns: tc.include, ExcludePatterns: tc.exclude}
+			ref, err := Build(opt, t.TempDir(), vcs.WalkFiles(src), url, rev)
+			if err != nil {
+				t.Fatal(err)
+			}
+			idx, err := ref.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = idx.Close() })
+
+			res, err := idx.Search("needle", &SearchOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var found []string
+			for _, m := range res.Matches {
+				found = append(found, filepath.ToSlash(m.Filename))
+			}
+			if !slices.Equal(found, tc.want) {
+				t.Errorf("files with a match = %q, want %q", found, tc.want)
+			}
+
+			excluded, err := idx.ReadExcludedFiles()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := range excluded {
+				excluded[i].Filename = filepath.ToSlash(excluded[i].Filename)
+			}
+			if !slices.Equal(excluded, tc.excluded) {
+				t.Errorf("excluded files = %q, want %q", excluded, tc.excluded)
+			}
+		})
+	}
+}
+
+func TestInvalidPathPattern(t *testing.T) {
+	for name, opt := range map[string]*IndexOptions{
+		"include": {IncludePatterns: []string{"*.go"}},
+		"exclude": {ExcludePatterns: []string{"*.go"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Build(opt, t.TempDir(), vcs.WalkFiles(t.TempDir()), url, rev)
+			if err == nil || !strings.Contains(err.Error(), `invalid regexp "*.go": error parsing regexp`) {
+				t.Fatalf("Build() error = %v, want an invalid regexp error", err)
 			}
 		})
 	}

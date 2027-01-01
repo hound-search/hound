@@ -20,6 +20,11 @@
             "display-name" : "RepoOne (dot files not indexed)",
             "auto-generated-files" : ["example/path"]
         },
+        "GitRepoWithPathPatterns" : {
+            "url" : "https://www.github.com/YourOrganization/RepoOne.git",
+            "include-patterns" : ["\\.java$"],
+            "exclude-patterns" : ["(^|/)test/", "^third_party/"]
+        },
         "GitRepoWithDetectRefDisabled" : {
             "url" : "https://www.github.com/YourOrganization/RepoOne.git",
             "vcs-config" : {
