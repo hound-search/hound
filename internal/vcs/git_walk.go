@@ -72,6 +72,9 @@ func gitTree(dir, rev string) ([]gitEntry, error) {
 
 func (g *GitDriver) Walk(dir, rev string) Walk {
 	return func(visit func(File) error) (err error) {
+		if rev == "" {
+			return nil
+		}
 		entries, err := gitTree(dir, rev)
 		if err != nil {
 			return poop.Chain(err)
