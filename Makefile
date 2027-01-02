@@ -64,7 +64,7 @@ test: $(BE_PROTOS) $(ASSETS)
 	cd ui && npm test
 
 lint: $(BE_PROTOS) $(ASSETS)
-	go tool golangci-lint run ./...
+	go tool golangci-lint run ./cmd/... ./internal/...
 	cd ui && npm run lint
 
 fmt: fmt-go node_modules/build
